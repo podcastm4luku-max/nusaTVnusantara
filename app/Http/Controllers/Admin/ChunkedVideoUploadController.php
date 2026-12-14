@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+
+class ChunkedVideoUploadController extends Controller
+{
+    private const MAX_FILE_BYTES = 1073741824; // 1 GB (1024 * 1024 * 1024)
+
+    private const ALLOWED_EXTENSIONS = ['mp4', 'webm', 'mov', 'mkv', 'ogv', 'm4v'];
+
+    public function upload(Request $request): JsonResponse
+    {
+        $request->validate([
+            'chunk' => ['required', 'file'],
+            'upload_id' => ['required', 'string', 'max:80', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'chunk_index' => ['required', 'integer', 'min:0'],
+            'total_chunks' => ['required', 'integer', 'min:1', 'max:2048'],
+            'file_name' => ['required', 'string', 'max:255'],
+            'file_size' => ['required', 'integer', 'min:1', 'max:' . self::MAX_FILE_BYTES],
+            'directory' => ['nullable', 'string', 'in:news-videos,videos'],
+        ]);
+
+        $originalName = (string) $request->input('file_name');
+        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+
+        if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Format video tidak didukung. Gunakan MP4, WebM, MOV, MKV, atau OGV.',
+            ], 422);
+        }
+
+        $uploadId = (string) $request->input('upload_id');
+        $chunkIndex = $request->integer('chunk_index');
+        $totalChunks = $request->integer('total_chunks');
+        $targetDir = (string) ($request->input('directory') ?: 'news-videos');
+
+        $tmpDir = storage_path('app/chunk-tmp');
+        File::ensureDirectoryExists($tmpDir);
+
+        $tmpFile = $tmpDir . DIRECTORY_SEPARATOR . $uploadId . '.part';
+
+        // Reset partial file if starting at chunk 0
+        $writeMode = $chunkIndex === 0 ? 'wb' : 'ab';
+        $in = fopen($request->file('chunk')->getRealPath(), 'rb');
+        $out = fopen($tmpFile, $writeMode);
+
+        if (! $in || ! $out) {
+            if ($in) {
+                fclose($in);
+            }
+            if ($out) {
+                fclose($out);
+            }
+            return response()->json([
+                'ok' => false,
+                'message' => 'Gagal menulis potongan video ke penyimpanan sementara.',
+            ], 500);
+        }
+
+        stream_copy_to_stream($in, $out);
+        fclose($in);
+        fclose($out);
+
+        if (filesize($tmpFile) > self::MAX_FILE_BYTES) {
+            @unlink($tmpFile);
+            return response()->json([
+                'ok' => false,
+                'message' => 'Ukuran video melebihi batas maksimal 1 GB.',
+            ], 422);
+        }
+
+        if ($chunkIndex + 1 < $totalChunks) {
+            return response()->json([
+                'ok' => true,
+                'done' => false,
+                'chunk_index' => $chunkIndex,
+            ]);
+        }
+
+        // Final chunk received: move cleanly into public storage
+        $publicDir = storage_path('app/public/' . $targetDir);
+        File::ensureDirectoryExists($publicDir);
+
+        $baseSlug = Str::slug(pathinfo($originalName, PATHINFO_FILENAME));
+        $baseSlug = $baseSlug !== '' ? Str::limit($baseSlug, 80, '') : 'video-berita';
+        $finalFileName = time() . '_' . Str::random(6) . '_' . $baseSlug . '.' . $extension;
+        $finalAbsolutePath = $publicDir . DIRECTORY_SEPARATOR . $finalFileName;
+
+        File::move($tmpFile, $finalAbsolutePath);
+
+        $relativePath = $targetDir . '/' . $finalFileName;
+
+        return response()->json([
+            'ok' => true,
+            'done' => true,
+            'path' => $relativePath,
+            'url' => asset('storage/' . $relativePath),
+            'filename' => $originalName,
+            'size' => filesize($finalAbsolutePath),
+        ]);
+    }
+}

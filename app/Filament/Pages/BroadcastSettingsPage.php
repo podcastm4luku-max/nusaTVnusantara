@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Models\BroadcastSetting;
+use Filament\Forms;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Forms\Form;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+
+class BroadcastSettingsPage extends Page implements HasForms
+{
+    use InteractsWithForms;
+
+    protected static ?string $navigationIcon = 'heroicon-o-cog-6-tooth';
+
+    protected static ?string $navigationGroup = 'Sistem & Pengaturan';
+
+    protected static ?string $navigationLabel = 'Pengaturan Stasiun & Live';
+
+    protected static ?string $title = 'Pengaturan Stasiun TV, Live Streaming & VPS SRT';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static string $view = 'filament.pages.broadcast-settings-page';
+
+    public ?array $data = [];
+
+    public function mount(): void
+    {
+        $keys = [
+            'station_name', 'station_subtitle', 'station_tagline',
+            'live_stream_url', 'live_stream_source_label', 'live_stream_key', 'live_hls_url', 'nginx_rtmp_endpoint',
+            'vps_srt_host', 'vps_srt_port', 'vps_srt_latency_ms', 'vps_srt_passphrase',
+            'studio_address', 'redaksi_email', 'redaksi_phone', 'redaksi_whatsapp',
+        ];
+
+        $values = [];
+        foreach ($keys as $key) {
+            $values[$key] = BroadcastSetting::getValue($key, '');
+        }
+
+        $this->form->fill($values);
+    }
+
+    public function form(Form $form): Form
+    {
+        return $form
+            ->schema([
+                Forms\Components\Section::make('Identitas Stasiun Televisi')
+                    ->columns(3)
+                    ->schema([
+                        Forms\Components\TextInput::make('station_name')
+                            ->label('Nama Stasiun TV')
+                            ->required(),
+                        Forms\Components\TextInput::make('station_subtitle')
+                            ->label('Sub-identitas Media')
+                            ->required(),
+                        Forms\Components\TextInput::make('station_tagline')
+                            ->label('Tagline Resmi')
+                            ->required(),
+                    ]),
+
+                Forms\Components\Section::make('Integrasi Live Streaming (live.detikambon.com)')
+                    ->columns(2)
+                    ->schema([
+                        Forms\Components\TextInput::make('live_stream_key')
+                            ->label('Stream Key Channel Aktif')
+                            ->placeholder('ch1-live-2026')
+                            ->helperText('Sesuai Stream Key pada Live Studio (contoh: ch1-live-2026).'),
+                        Forms\Components\TextInput::make('live_stream_source_label')
+                            ->label('Label Sumber Siaran'),
+                        Forms\Components\TextInput::make('live_hls_url')
+                            ->label('URL HLS (.m3u8) Siaran Langsung')
+                            ->url()
+                            ->helperText('Default: https://stream.detikambon.com/hls/live/ch1-live-2026.m3u8'),
+                        Forms\Components\TextInput::make('live_stream_url')
+                            ->label('Link Tonton Penonton (Tanpa Login)')
+                            ->url()
+                            ->required()
+                            ->helperText('Default: https://live.detikambon.com/watch.html?stream=ch1-live-2026'),
+                        Forms\Components\TextInput::make('nginx_rtmp_endpoint')
+                            ->label('RTMP Server URL (untuk OBS / vMix)')
+                            ->helperText('Contoh: rtmp://127.0.0.1:1935/live')
+                            ->columnSpanFull(),
+                    ]),
+
+                Forms\Components\Section::make('Konfigurasi VPS Auto Playout (SRT Listener → vMix Caller)')
+                    ->columns(2)
+                    ->schema([
+                        Forms\Components\TextInput::make('vps_srt_host')
+                            ->label('IP / Host VPS Auto Playout'),
+                        Forms\Components\TextInput::make('vps_srt_port')
+                            ->label('Port UDP SRT')
+                            ->numeric(),
+                        Forms\Components\TextInput::make('vps_srt_latency_ms')
+                            ->label('Latency SRT (ms)')
+                            ->numeric(),
+                        Forms\Components\TextInput::make('vps_srt_passphrase')
+                            ->label('Passphrase Enkripsi SRT')
+                            ->password()
+                            ->revealable(),
+                    ]),
+
+                Forms\Components\Section::make('Informasi Redaksi & Studio Ambon')
+                    ->columns(2)
+                    ->schema([
+                        Forms\Components\Textarea::make('studio_address')
+                            ->label('Alamat Studio & Redaksi')
+                            ->columnSpanFull(),
+                        Forms\Components\TextInput::make('redaksi_email')
+                            ->label('Email Redaksi')
+                            ->email(),
+                        Forms\Components\TextInput::make('redaksi_phone')
+                            ->label('Telepon Redaksi'),
+                        Forms\Components\TextInput::make('redaksi_whatsapp')
+                            ->label('WhatsApp Interaktif Siaran'),
+                    ]),
+            ])
+            ->statePath('data');
+    }
+
+    public function save(): void
+    {
+        $state = $this->form->getState();
+
+        foreach ($state as $key => $value) {
+            BroadcastSetting::setValue($key, $value ?? '', 'settings');
+        }
+
+        Notification::make()
+            ->title('Pengaturan Stasiun & Live Streaming berhasil disimpan')
+            ->success()
+            ->send();
+    }
+}

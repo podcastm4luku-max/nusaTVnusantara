@@ -1,0 +1,14 @@
+<svg viewBox="0 0 40 40" width="64" height="64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="nusaBg" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e11d48"/>
+      <stop offset="55%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="10" fill="url(#nusaBg)"/>
+  <rect x="2" y="2" width="36" height="36" rx="8.5" fill="#091d4d" fill-opacity="0.35" stroke="#ffffff" stroke-opacity="0.3" stroke-width="1"/>
+  <path d="M10 28V12L21 24.5V12" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M25.5 14C28.5 15.8 30.2 18 30.2 20.5C30.2 23 28.5 25.2 25.5 27" stroke="#FACC15" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="25.5" cy="20.5" r="2.2" fill="#FB7185"/>
+</svg>

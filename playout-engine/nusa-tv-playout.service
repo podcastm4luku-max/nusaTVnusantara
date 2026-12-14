@@ -1,0 +1,21 @@
+[Unit]
+Description=NUSA TV Indonesia - Media Digital Detik Ambon 24/7 Auto Playout Worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/detik-ambon-playout
+Environment="NUSA_TV_API_URL=https://tv.detikambon.com/api/playout"
+Environment="PLAYOUT_API_TOKEN=nusatv-ambon-playout-2026"
+Environment="PLAYOUT_MEDIA_DIR=/opt/detik-ambon-playout/media"
+Environment="PLAYOUT_FALLBACK_VIDEO=/opt/detik-ambon-playout/media/filler.mp4"
+ExecStart=/usr/bin/python3 /opt/detik-ambon-playout/playout_worker.py
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/detik-ambon-playout/logs/playout.log
+StandardError=append:/opt/detik-ambon-playout/logs/playout-error.log
+
+[Install]
+WantedBy=multi-user.target
