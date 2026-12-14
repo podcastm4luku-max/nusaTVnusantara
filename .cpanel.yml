@@ -1,7 +1,7 @@
 ---
 deployment:
   tasks:
-    - export DEPLOYPATH=/home/detx7242/public_html/nusatv.detikambon.com
+    - export DEPLOYPATH=/home/detx7242/public_html/nusa.tvnusantara
     - /bin/mkdir -p $DEPLOYPATH
     - /bin/cp -R * $DEPLOYPATH/
-    - /bin/cp -R .htaccess $DEPLOYPATH/ 2>/dev/null || true
+    - /bin/cp -f .htaccess $DEPLOYPATH/.htaccess 2>/dev/null || true
