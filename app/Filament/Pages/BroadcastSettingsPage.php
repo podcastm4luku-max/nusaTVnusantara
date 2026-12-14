@@ -35,11 +35,13 @@ class BroadcastSettingsPage extends Page implements HasForms
             'live_stream_url', 'live_stream_source_label', 'live_stream_key', 'live_hls_url', 'nginx_rtmp_endpoint',
             'vps_srt_host', 'vps_srt_port', 'vps_srt_latency_ms', 'vps_srt_passphrase',
             'studio_address', 'redaksi_email', 'redaksi_phone', 'redaksi_whatsapp',
+            'production_room_password',
         ];
 
         $values = [];
         foreach ($keys as $key) {
-            $values[$key] = BroadcastSetting::getValue($key, '');
+            $default = $key === 'production_room_password' ? 'produksi2026' : '';
+            $values[$key] = BroadcastSetting::getValue($key, $default);
         }
 
         $this->form->fill($values);
@@ -117,6 +119,17 @@ class BroadcastSettingsPage extends Page implements HasForms
                             ->label('Telepon Redaksi'),
                         Forms\Components\TextInput::make('redaksi_whatsapp')
                             ->label('WhatsApp Interaktif Siaran'),
+                    ]),
+
+                Forms\Components\Section::make('Keamanan Akses Ruang Produksi')
+                    ->columns(1)
+                    ->schema([
+                        Forms\Components\TextInput::make('production_room_password')
+                            ->label('Password Login Menu Ruang Produksi')
+                            ->password()
+                            ->revealable()
+                            ->required()
+                            ->helperText('Password ini diminta setiap kali pengunjung membuka menu Ruang Produksi pada navbar utama.'),
                     ]),
             ])
             ->statePath('data');

@@ -70,6 +70,7 @@ class NusaTvSeeder extends Seeder
             ['key' => 'redaksi_email', 'value' => 'redaksi@detikambon.com', 'group' => 'contact'],
             ['key' => 'redaksi_phone', 'value' => '+62 911 384 2026', 'group' => 'contact'],
             ['key' => 'redaksi_whatsapp', 'value' => '+62 812 4700 2026', 'group' => 'contact'],
+            ['key' => 'production_room_password', 'value' => 'produksi2026', 'group' => 'security'],
         ];
         foreach ($settings as $setting) {
             BroadcastSetting::query()->updateOrCreate(['key' => $setting['key']], $setting);
@@ -276,6 +277,30 @@ class NusaTvSeeder extends Seeder
                 'host_id' => $team['nadya-latuconsina']->id,
                 'is_featured' => true,
                 'sort_order' => 7,
+            ],
+            [
+                'name' => 'HIBURAN',
+                'slug' => 'hiburan',
+                'tagline' => 'Musik, seni, komedi, dan hiburan kreatif Maluku.',
+                'description' => 'Program hiburan unggulan NUSA TV Indonesia yang menghadirkan sajian musik Ambon City of Music, pentas seni daerah, komedi segar, hingga hiburan keluarga khas kepulauan Maluku.',
+                'thumbnail' => '/images/tv/program-bincang-ambon.jpg',
+                'schedule_label' => 'Setiap Minggu • 17.00 WIT',
+                'category' => 'Hiburan',
+                'host_id' => $team['marvin-soumokil']->id,
+                'is_featured' => true,
+                'sort_order' => 8,
+            ],
+            [
+                'name' => 'Ruang Produksi NusaTV Detik Ambon',
+                'slug' => 'ruang-produksi',
+                'tagline' => 'Studio kreatif digital, produksi siaran, dan karya dokumenter Maluku.',
+                'description' => 'Ruang Produksi NusaTV Detik Ambon merupakan wadah kreatif produksi konten televisi digital, mulai dari agen AI, gambar AI, video AI, audio, musik, avatar, kanvas, studio drama, hingga studio pemasaran.',
+                'thumbnail' => '/images/tv/studio-hero.jpg',
+                'schedule_label' => 'Produksi Studio • NUSA TV',
+                'category' => 'Produksi',
+                'host_id' => $team['siti-rahmawati-ohorella']->id,
+                'is_featured' => true,
+                'sort_order' => 9,
             ],
         ];
         $programs = [];

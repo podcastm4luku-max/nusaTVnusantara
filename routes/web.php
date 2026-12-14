@@ -20,6 +20,10 @@ Route::get('/berita/{slug}', [TvPortalController::class, 'newsShow'])->name('new
 // Program TV & Jadwal Siaran 24 Jam (WIT)
 Route::get('/program-tv', [TvPortalController::class, 'programsIndex'])->name('programs.index');
 Route::get('/program/{slug}', [TvPortalController::class, 'programShow'])->name('programs.show');
+Route::get('/ruang-produksi', [TvPortalController::class, 'productionRoom'])->name('production.room');
+Route::post('/ruang-produksi/login', [TvPortalController::class, 'productionLogin'])->middleware('throttle:10,1')->name('production.login');
+Route::post('/ruang-produksi/logout', [TvPortalController::class, 'productionLogout'])->name('production.logout');
+Route::get('/ruang-produksi/tts', [TvPortalController::class, 'productionTts'])->name('production.tts');
 Route::get('/jadwal-siaran', [TvPortalController::class, 'schedule'])->name('schedule');
 
 // Video Tayangan Ulang (VOD)

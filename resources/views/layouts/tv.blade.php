@@ -110,7 +110,7 @@
             </div>
 
             {{-- Secondary Full Broadcast Channel Menu Bar (Desktop) --}}
-            <nav class="hidden border-t border-blue-300/20 py-2 lg:flex lg:items-center lg:justify-between">
+            <nav class="hidden border-t border-blue-300/20 py-2 lg:flex lg:items-center lg:justify-between lg:gap-2">
                 @php
                     $navItems = [
                         ['label' => 'Beranda', 'route' => route('home'), 'active' => request()->routeIs('home')],
@@ -120,24 +120,26 @@
                         ['label' => 'Bincang Ambon', 'route' => route('programs.show', 'bincang-ambon'), 'active' => request()->is('program/bincang-ambon')],
                         ['label' => 'Cerita Maluku', 'route' => route('programs.show', 'cerita-maluku'), 'active' => request()->is('program/cerita-maluku')],
                         ['label' => 'Sport Maluku', 'route' => route('programs.show', 'sport-maluku'), 'active' => request()->is('program/sport-maluku')],
+                        ['label' => 'Hiburan', 'route' => route('programs.show', 'hiburan'), 'active' => request()->is('program/hiburan')],
+                        ['label' => 'Ruang Produksi', 'route' => route('production.room'), 'active' => request()->routeIs('production.room') || request()->is('program/ruang-produksi')],
                         ['label' => 'Program TV', 'route' => route('programs.index'), 'active' => request()->routeIs('programs.index') || request()->routeIs('schedule')],
                         ['label' => 'Video', 'route' => route('videos.index'), 'active' => request()->routeIs('videos.*')],
                         ['label' => 'Tentang Kami', 'route' => route('about'), 'active' => request()->routeIs('about')],
                         ['label' => 'Kontak Redaksi', 'route' => route('contact'), 'active' => request()->routeIs('contact')],
                     ];
                 @endphp
-                <ul class="flex flex-wrap items-center gap-1">
+                <ul class="flex flex-wrap items-center gap-0.5">
                     @foreach ($navItems as $item)
                         <li>
                             <a href="{{ $item['route'] }}"
-                                class="inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-bold tracking-wide transition {{ $item['active'] ? 'bg-[#e11d48] text-white shadow-md shadow-rose-600/35' : 'text-blue-100 hover:bg-white/10 hover:text-white' }}">
+                                class="inline-flex items-center whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-bold tracking-normal transition {{ $item['active'] ? 'bg-[#e11d48] text-white shadow-md shadow-rose-600/35' : 'text-blue-100 hover:bg-white/10 hover:text-white' }}">
                                 {{ $item['label'] }}
                             </a>
                         </li>
                     @endforeach
                 </ul>
 
-                <a href="{{ route('schedule') }}" class="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-[#081a4b] shadow-sm hover:bg-amber-300 transition">
+                <a href="{{ route('schedule') }}" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-400 px-2.5 py-1.5 text-[11px] font-extrabold text-[#081a4b] shadow-sm hover:bg-amber-300 transition">
                     <span>Jadwal Siaran WIT</span>
                 </a>
             </nav>

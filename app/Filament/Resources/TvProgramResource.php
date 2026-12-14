@@ -50,6 +50,7 @@ class TvProgramResource extends Resource
                     'Olahraga' => 'Olahraga',
                     'Ekonomi' => 'Ekonomi',
                     'Hiburan' => 'Hiburan',
+                    'Produksi' => 'Produksi',
                 ])
                 ->required(),
 

@@ -18,7 +18,9 @@ use App\Services\BroadcastScheduleService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\View\View;
 
 class TvPortalController extends Controller
@@ -323,11 +325,37 @@ class TvPortalController extends Controller
 
     public function programShow(string $slug): View
     {
+        if ($slug === 'ruang-produksi') {
+            return $this->productionRoom();
+        }
+
         $program = TvProgram::query()
             ->with(['host', 'teamMembers', 'schedules' => fn ($q) => $q->where('is_active', true)->orderBy('start_time')])
             ->where('slug', $slug)
             ->where('is_active', true)
-            ->firstOrFail();
+            ->first();
+
+        if (! $program && $slug === 'hiburan') {
+            $program = TvProgram::query()->firstOrCreate(
+                ['slug' => 'hiburan'],
+                [
+                    'name' => 'HIBURAN',
+                    'tagline' => 'Musik, seni, komedi, dan hiburan kreatif Maluku.',
+                    'description' => 'Program hiburan unggulan NUSA TV Indonesia yang menghadirkan sajian musik Ambon City of Music, pentas seni daerah, komedi segar, hingga hiburan keluarga khas kepulauan Maluku.',
+                    'thumbnail' => '/images/tv/program-bincang-ambon.jpg',
+                    'schedule_label' => 'Setiap Minggu • 17.00 WIT',
+                    'category' => 'Hiburan',
+                    'is_featured' => true,
+                    'is_active' => true,
+                    'sort_order' => 8,
+                ]
+            );
+            $program->load(['host', 'teamMembers', 'schedules' => fn ($q) => $q->where('is_active', true)->orderBy('start_time')]);
+        }
+
+        if (! $program) {
+            abort(404);
+        }
 
         $this->trackVisit('/program/' . $slug, $program->name);
 
@@ -362,6 +390,185 @@ class TvPortalController extends Controller
             'videos' => $videos,
             'otherPrograms' => $otherPrograms,
         ]));
+    }
+
+    public function productionRoom(): View
+    {
+        if (! session('production_room_unlocked', false)) {
+            return view('portal.production-login', $this->sharedData());
+        }
+
+        $this->trackVisit('/ruang-produksi', 'Ruang Produksi NusaTV Detik Ambon');
+
+        $program = TvProgram::query()
+            ->with(['host', 'teamMembers'])
+            ->where('slug', 'ruang-produksi')
+            ->where('is_active', true)
+            ->first();
+
+        $articles = $program
+            ? NewsArticle::query()
+                ->with(['category', 'author'])
+                ->published()
+                ->where(function ($q) use ($program) {
+                    $q->where('tv_program_id', $program->id)
+                        ->orWhereHas('category', fn ($c) => $c->where('slug', $program->slug));
+                })
+                ->orderByDesc('published_at')
+                ->limit(6)
+                ->get()
+            : collect();
+
+        $videos = $program
+            ? Video::query()
+                ->published()
+                ->where('tv_program_id', $program->id)
+                ->orderByDesc('published_at')
+                ->limit(6)
+                ->get()
+            : collect();
+
+        return view('portal.production-room', array_merge($this->sharedData(), [
+            'program' => $program,
+            'articles' => $articles,
+            'videos' => $videos,
+        ]));
+    }
+
+    public function productionLogin(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'password' => 'required|string|max:120',
+        ], [
+            'password.required' => 'Password Ruang Produksi wajib diisi.',
+        ]);
+
+        $expectedPassword = (string) BroadcastSetting::getValue('production_room_password', 'produksi2026');
+        if ($expectedPassword === '') {
+            $expectedPassword = 'produksi2026';
+        }
+
+        if (! hash_equals($expectedPassword, (string) $validated['password'])) {
+            return back()
+                ->withErrors(['password' => 'Password Ruang Produksi tidak sesuai. Silakan coba lagi.'])
+                ->onlyInput();
+        }
+
+        $request->session()->regenerate();
+        $request->session()->put('production_room_unlocked', true);
+
+        return redirect()->route('production.room');
+    }
+
+    public function productionLogout(Request $request): RedirectResponse
+    {
+        $request->session()->forget('production_room_unlocked');
+
+        return redirect()
+            ->route('production.room')
+            ->with('status', 'Akses Ruang Produksi telah dikunci kembali.');
+    }
+
+    public function productionTts(Request $request): Response
+    {
+        if (! session('production_room_unlocked', false)) {
+            return response('Akses ditolak. Silakan login ke Ruang Produksi.', 403);
+        }
+        $rawText = trim((string) $request->query('text', ''));
+        $cleanText = trim((string) preg_replace('/^\/[^\s]+\s*/', '', $rawText));
+        $cleanText = trim((string) preg_replace('/\s+/', ' ', $cleanText));
+
+        if ($cleanText === '') {
+            return response('Teks narasi kosong.', 422);
+        }
+
+        $cleanText = mb_substr($cleanText, 0, 1400);
+        $chunks = $this->splitTtsChunks($cleanText, 175);
+        $audioBuffer = '';
+
+        foreach ($chunks as $chunk) {
+            try {
+                $res = Http::timeout(8)
+                    ->withHeaders([
+                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+                        'Referer' => 'https://translate.google.com/',
+                    ])
+                    ->get('https://translate.google.com/translate_tts', [
+                        'ie' => 'UTF-8',
+                        'tl' => 'id',
+                        'client' => 'tw-ob',
+                        'ttsspeed' => '1',
+                        'q' => $chunk,
+                    ]);
+
+                if ($res->successful() && strlen($res->body()) > 128) {
+                    $audioBuffer .= $res->body();
+                }
+            } catch (\Throwable) {
+                return response('Layanan TTS tidak tersedia saat ini.', 503);
+            }
+        }
+
+        if ($audioBuffer === '') {
+            return response('Gagal menghasilkan audio narasi.', 503);
+        }
+
+        return response($audioBuffer, 200, [
+            'Content-Type' => 'audio/mpeg',
+            'Content-Length' => (string) strlen($audioBuffer),
+            'Cache-Control' => 'public, max-age=3600',
+            'Accept-Ranges' => 'bytes',
+        ]);
+    }
+
+    protected function splitTtsChunks(string $text, int $maxLength = 175): array
+    {
+        $sentences = preg_split('/(?<=[.!?])\s+/', $text) ?: [$text];
+        $chunks = [];
+        $current = '';
+
+        foreach ($sentences as $sentence) {
+            $sentence = trim($sentence);
+            if ($sentence === '') {
+                continue;
+            }
+
+            if (mb_strlen($sentence) > $maxLength) {
+                if ($current !== '') {
+                    $chunks[] = $current;
+                    $current = '';
+                }
+                $words = preg_split('/\s+/', $sentence) ?: [$sentence];
+                $part = '';
+                foreach ($words as $word) {
+                    $candidate = $part === '' ? $word : ($part . ' ' . $word);
+                    if (mb_strlen($candidate) > $maxLength && $part !== '') {
+                        $chunks[] = $part;
+                        $part = $word;
+                    } else {
+                        $part = $candidate;
+                    }
+                }
+                if ($part !== '') {
+                    $chunks[] = $part;
+                }
+                continue;
+            }
+
+            $candidate = $current === '' ? $sentence : ($current . ' ' . $sentence);
+            if (mb_strlen($candidate) > $maxLength && $current !== '') {
+                $chunks[] = $current;
+                $current = $sentence;
+            } else {
+                $current = $candidate;
+            }
+        }
+
+        if ($current !== '') {
+            $chunks[] = $current;
+        }
+
+        return $chunks ?: [mb_substr($text, 0, $maxLength)];
     }
 
     public function schedule(Request $request): View
