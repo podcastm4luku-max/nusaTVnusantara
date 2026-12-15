@@ -450,12 +450,15 @@ class TvPortalController extends Controller
             'password.required' => 'Password Ruang Produksi wajib diisi.',
         ]);
 
-        $expectedPassword = (string) BroadcastSetting::getValue('production_room_password', 'produksi2026');
+        BroadcastSetting::flushMemo();
+        $expectedPassword = trim((string) BroadcastSetting::getValue('production_room_password', 'produksi2026'));
         if ($expectedPassword === '') {
             $expectedPassword = 'produksi2026';
         }
 
-        if (! hash_equals($expectedPassword, (string) $validated['password'])) {
+        $inputPassword = trim((string) $validated['password']);
+
+        if (! hash_equals($expectedPassword, $inputPassword)) {
             return back()
                 ->withErrors(['password' => 'Password Ruang Produksi tidak sesuai. Silakan coba lagi.'])
                 ->onlyInput();

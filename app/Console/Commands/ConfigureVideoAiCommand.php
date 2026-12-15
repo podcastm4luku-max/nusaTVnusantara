@@ -12,6 +12,7 @@ class ConfigureVideoAiCommand extends Command
 {
     protected $signature = 'nusatv:video-ai
         {--key= : API Key fal.ai (FAL_KEY)}
+        {--password= : Atur/reset password login menu Ruang Produksi (opsional)}
         {--presenter-model= : Model fal.ai untuk Presenter Lip-Sync (opsional)}
         {--video-model= : Model fal.ai untuk Foto ke Video Sinematik (opsional)}
         {--test : Uji koneksi ke server fal.ai}
@@ -22,8 +23,14 @@ class ConfigureVideoAiCommand extends Command
     public function handle(FalVideoAiService $fal): int
     {
         $key = trim((string) $this->option('key'));
+        $roomPassword = trim((string) $this->option('password'));
         $presenterModel = trim((string) $this->option('presenter-model'));
         $videoModel = trim((string) $this->option('video-model'));
+
+        if ($roomPassword !== '') {
+            BroadcastSetting::setValue('production_room_password', $roomPassword, 'security');
+            $this->info('✓ Password login Ruang Produksi berhasil diatur ulang.');
+        }
 
         if ($key !== '') {
             BroadcastSetting::setValue('fal_api_key', $key, 'video_ai');

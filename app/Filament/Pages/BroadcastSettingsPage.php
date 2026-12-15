@@ -109,7 +109,8 @@ class BroadcastSettingsPage extends Page implements HasForms
                         Forms\Components\TextInput::make('vps_srt_passphrase')
                             ->label('Passphrase Enkripsi SRT')
                             ->password()
-                            ->revealable(),
+                            ->revealable()
+                            ->extraInputAttributes(['autocomplete' => 'new-password']),
                     ]),
 
                 Forms\Components\Section::make('Informasi Redaksi & Studio Ambon')
@@ -132,14 +133,14 @@ class BroadcastSettingsPage extends Page implements HasForms
                     ->schema([
                         Forms\Components\TextInput::make('production_room_password')
                             ->label('Password Login Menu Ruang Produksi')
-                            ->password()
-                            ->revealable()
                             ->required()
-                            ->helperText('Password ini diminta setiap kali pengunjung membuka menu Ruang Produksi pada navbar utama.'),
+                            ->extraInputAttributes(['autocomplete' => 'off'])
+                            ->helperText('Password ini diminta setiap kali pengunjung membuka menu Ruang Produksi pada navbar utama (default: produksi2026).'),
                         Forms\Components\TextInput::make('fal_api_key')
                             ->label('API Key fal.ai (FAL_KEY)')
                             ->password()
                             ->revealable()
+                            ->extraInputAttributes(['autocomplete' => 'new-password'])
                             ->helperText('Bisa diisi di sini atau lewat Terminal cPanel: php artisan nusatv:video-ai --key="KEY_ANDA" --test'),
                         Forms\Components\TextInput::make('fal_presenter_model')
                             ->label('Model Presenter Lip-Sync (fal.ai)')
@@ -159,7 +160,7 @@ class BroadcastSettingsPage extends Page implements HasForms
         $state = $this->form->getState();
 
         foreach ($state as $key => $value) {
-            BroadcastSetting::setValue($key, $value ?? '', 'settings');
+            BroadcastSetting::setValue($key, trim((string) ($value ?? '')), 'settings');
         }
 
         Notification::make()

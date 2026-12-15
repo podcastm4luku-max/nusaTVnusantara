@@ -53,7 +53,7 @@
                                 name="password"
                                 required
                                 autofocus
-                                autocomplete="current-password"
+                                autocomplete="off"
                                 placeholder="Masukkan password akses studio..."
                                 class="w-full rounded-xl border border-white/15 bg-[#151820] py-3 pl-4 pr-11 text-sm text-white placeholder-slate-500 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
                             <button type="button"
