@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\BroadcastSetting;
 use App\Services\FalVideoAiService;
+use App\Services\IndonesianVoiceTtsService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
@@ -16,11 +17,12 @@ class ConfigureVideoAiCommand extends Command
         {--presenter-model= : Model fal.ai untuk Presenter Lip-Sync (opsional)}
         {--video-model= : Model fal.ai untuk Foto ke Video Sinematik (opsional)}
         {--test : Uji koneksi ke server fal.ai}
+        {--test-tts : Uji mesin suara Neural Bahasa Indonesia (Laki-laki & Perempuan)}
         {--status : Tampilkan status konfigurasi Video AI saat ini}';
 
-    protected $description = 'Konfigurasi & uji integrasi API Video AI (fal.ai) untuk Ruang Produksi NusaTV Detik Ambon lewat Terminal cPanel/SSH';
+    protected $description = 'Konfigurasi & uji integrasi API Video AI (fal.ai) dan Studio Suara Neural untuk Ruang Produksi NusaTV Detik Ambon';
 
-    public function handle(FalVideoAiService $fal): int
+    public function handle(FalVideoAiService $fal, IndonesianVoiceTtsService $tts): int
     {
         $key = trim((string) $this->option('key'));
         $roomPassword = trim((string) $this->option('password'));
@@ -95,6 +97,23 @@ class ConfigureVideoAiCommand extends Command
                 $this->error('✗ Tidak dapat menghubungi server fal.ai: ' . $e->getMessage());
 
                 return self::FAILURE;
+            }
+        }
+
+        if ($this->option('test-tts')) {
+            $this->newLine();
+            $this->line('=== Uji Mesin Suara Neural — Ruang Produksi NusaTV Detik Ambon ===');
+            foreach (['dub_male_marvin', 'anchor_male_rendy', 'anchor_female_nadya'] as $vid) {
+                $res = $tts->synthesize('Selamat datang di Ruang Produksi NusaTV Detik Ambon.', $vid);
+                $bytes = is_string($res['audio']) ? strlen($res['audio']) : 0;
+                $engine = $res['engine'] ?? 'unknown';
+                $label = $res['voice']['name'] ?? $vid;
+                if ($engine === 'edge-neural' && $bytes > 512) {
+                    $this->info("✓ {$label} ({$vid}) -> {$engine} ({$bytes} bytes MP3 Neural HD)");
+                } else {
+                    $err = $tts->getLastEdgeError() ?: 'edge-neural tidak merespons';
+                    $this->warn("! {$label} ({$vid}) -> {$engine} ({$bytes} bytes) | Info Edge: {$err}");
+                }
             }
         }
 

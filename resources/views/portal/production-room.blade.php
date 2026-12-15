@@ -113,33 +113,78 @@
 
                         {{-- Sesi Generatif --}}
                         <div>
-                            <div class="px-2.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                                Sesi Generatif
-                            </div>
-                            <div class="mt-2 space-y-1">
-                                <template x-for="session in sessions" :key="session.id">
-                                    <button type="button" @click="openSession(session)"
-                                        class="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-xs transition"
-                                        :class="activeSessionId === session.id ? 'bg-white/15 text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'">
-                                        <img :src="session.thumb" :alt="session.title"
-                                            class="h-6 w-6 shrink-0 rounded-md object-cover ring-1 ring-white/15">
-                                        <span class="truncate font-medium" x-text="session.title"></span>
+                            <div class="flex items-center justify-between gap-1 px-2">
+                                <div class="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                                    <span>Sesi Generatif</span>
+                                    <span x-show="sessions.length > 0"
+                                        class="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-slate-300"
+                                        x-text="sessions.length"></span>
+                                </div>
+                                <div class="flex items-center gap-1" x-show="sessions.length > 0">
+                                    <button type="button" x-show="hasDuplicateSessions()" x-cloak
+                                        @click="deduplicateSessions()"
+                                        class="rounded px-1.5 py-0.5 text-[9px] font-bold text-sky-300 hover:bg-sky-500/20 hover:text-sky-200 transition"
+                                        title="Bersihkan sesi yang ganda/duplikat">
+                                        Rapikan
                                     </button>
+                                    <button type="button" @click="clearAllSessions()"
+                                        class="rounded px-1.5 py-0.5 text-[9px] font-bold text-rose-300/90 hover:bg-rose-500/20 hover:text-rose-200 transition"
+                                        title="Hapus semua riwayat Sesi Generatif">
+                                        Hapus Semua
+                                    </button>
+                                </div>
+                            </div>
+                            <p class="mt-1.5 px-2.5 text-[11px] leading-relaxed text-slate-500" x-show="sessions.length === 0" x-cloak>
+                                Belum ada sesi tersimpan
+                            </p>
+                            <div class="mt-2 space-y-1" x-show="sessions.length > 0">
+                                <template x-for="session in sessions" :key="session.id">
+                                    <div class="group flex items-center gap-1 rounded-xl px-1.5 py-1 transition"
+                                        :class="activeSessionId === session.id ? 'bg-white/15 text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'">
+                                        <button type="button" @click="openSession(session)"
+                                            class="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left text-xs">
+                                            <img :src="session.thumb" :alt="session.title"
+                                                class="h-6 w-6 shrink-0 rounded-md object-cover ring-1 ring-white/15">
+                                            <span class="truncate font-medium" x-text="session.title"></span>
+                                        </button>
+                                        <button type="button" @click.stop="deleteSession(session.id)"
+                                            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] text-slate-400 opacity-75 transition hover:bg-rose-500/25 hover:text-rose-300 hover:opacity-100"
+                                            title="Hapus sesi ini"
+                                            aria-label="Hapus sesi">
+                                            🗑
+                                        </button>
+                                    </div>
                                 </template>
                             </div>
                         </div>
 
                         {{-- Kanvas Section --}}
                         <div class="mt-4 border-t border-white/10 pt-3">
-                            <div class="px-2.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                                Kanvas
+                            <div class="flex items-center justify-between gap-1 px-2">
+                                <div class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                                    Kanvas
+                                </div>
+                                <button type="button" x-show="canvasItems.length > 0" x-cloak
+                                    @click="clearAllCanvas()"
+                                    class="rounded px-1.5 py-0.5 text-[9px] font-bold text-rose-300/90 hover:bg-rose-500/20 hover:text-rose-200 transition"
+                                    title="Hapus semua item Kanvas">
+                                    Hapus Semua
+                                </button>
                             </div>
                             <p class="mt-1.5 px-2.5 text-[11px] leading-relaxed text-slate-500" x-show="canvasItems.length === 0">
                                 Kanvas Anda akan muncul di sini
                             </p>
                             <div class="mt-1.5 space-y-1" x-show="canvasItems.length > 0">
                                 <template x-for="c in canvasItems" :key="c.id">
-                                    <div class="rounded-lg bg-white/5 px-2.5 py-1.5 text-[11px] text-slate-300 truncate" x-text="c.title"></div>
+                                    <div class="flex items-center justify-between gap-1 rounded-lg bg-white/5 px-2 py-1 text-[11px] text-slate-300">
+                                        <span class="min-w-0 flex-1 truncate" x-text="c.title"></span>
+                                        <button type="button" @click.stop="deleteCanvasItem(c.id)"
+                                            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-rose-500/25 hover:text-rose-300 transition"
+                                            title="Hapus dari Kanvas"
+                                            aria-label="Hapus dari Kanvas">
+                                            &times;
+                                        </button>
+                                    </div>
                                 </template>
                             </div>
                         </div>
@@ -672,6 +717,11 @@
                                     <button type="button" @click="saveToCanvas()"
                                         class="rounded-lg border border-blue-400/30 bg-blue-500/15 px-3 py-1.5 text-[11px] font-bold text-blue-200 hover:bg-blue-500/25 transition">
                                         + Simpan ke Kanvas
+                                    </button>
+                                    <button type="button" @click="deleteSession(activeResult?.id)"
+                                        class="rounded-lg border border-rose-400/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-600 hover:text-white transition"
+                                        title="Hapus sesi ini dari daftar Sesi Generatif">
+                                        🗑 Hapus
                                     </button>
                                     <button type="button" @click="closeResult()"
                                         class="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-slate-400 hover:text-white">
@@ -1357,20 +1407,104 @@
                 init() {
                     try {
                         const savedSessions = localStorage.getItem('nusatv_prod_sessions');
-                        if (savedSessions) {
+                        if (savedSessions !== null) {
                             const parsed = JSON.parse(savedSessions);
-                            if (Array.isArray(parsed) && parsed.length > 0) {
+                            if (Array.isArray(parsed)) {
                                 this.sessions = parsed;
                             }
                         }
                         const savedCanvas = localStorage.getItem('nusatv_prod_canvas');
-                        if (savedCanvas) {
+                        if (savedCanvas !== null) {
                             const parsedCanvas = JSON.parse(savedCanvas);
                             if (Array.isArray(parsedCanvas)) {
                                 this.canvasItems = parsedCanvas;
                             }
                         }
                     } catch (e) {}
+                },
+
+                persistSessions() {
+                    try {
+                        localStorage.setItem('nusatv_prod_sessions', JSON.stringify(this.sessions));
+                    } catch (e) {
+                        try {
+                            const compact = this.sessions.map((s) => ({
+                                ...s,
+                                sourceVideoUrl: null,
+                                thumb: (s.thumb && s.thumb.length > 60000) ? '/images/tv/studio-hero.jpg' : s.thumb,
+                            }));
+                            localStorage.setItem('nusatv_prod_sessions', JSON.stringify(compact));
+                        } catch (e2) {}
+                    }
+                },
+
+                persistCanvas() {
+                    try {
+                        localStorage.setItem('nusatv_prod_canvas', JSON.stringify(this.canvasItems));
+                    } catch (e) {}
+                },
+
+                deleteSession(sessionId) {
+                    if (!sessionId) return;
+                    this.sessions = this.sessions.filter((s) => s.id !== sessionId);
+                    if (this.activeSessionId === sessionId) {
+                        this.activeSessionId = null;
+                    }
+                    if (this.activeResult && this.activeResult.id === sessionId) {
+                        this.closeResult();
+                    }
+                    this.persistSessions();
+                },
+
+                clearAllSessions() {
+                    if (!this.sessions.length) return;
+                    if (!confirm('Hapus semua riwayat Sesi Generatif di sidebar?')) return;
+                    this.sessions = [];
+                    this.activeSessionId = null;
+                    if (this.activeResult) {
+                        this.closeResult();
+                    }
+                    this.persistSessions();
+                },
+
+                hasDuplicateSessions() {
+                    const seen = new Set();
+                    for (const s of this.sessions) {
+                        const key = (s.title || '').trim().toLowerCase();
+                        if (seen.has(key)) return true;
+                        seen.add(key);
+                    }
+                    return false;
+                },
+
+                deduplicateSessions() {
+                    const seen = new Set();
+                    const unique = [];
+                    for (const s of this.sessions) {
+                        const key = (s.title || '').trim().toLowerCase();
+                        if (!seen.has(key)) {
+                            seen.add(key);
+                            unique.push(s);
+                        }
+                    }
+                    this.sessions = unique;
+                    if (this.activeResult && !unique.some((s) => s.id === this.activeResult.id)) {
+                        this.activeSessionId = unique[0]?.id || null;
+                    }
+                    this.persistSessions();
+                },
+
+                deleteCanvasItem(canvasId) {
+                    if (!canvasId) return;
+                    this.canvasItems = this.canvasItems.filter((c) => c.id !== canvasId);
+                    this.persistCanvas();
+                },
+
+                clearAllCanvas() {
+                    if (!this.canvasItems.length) return;
+                    if (!confirm('Hapus semua item di Kanvas?')) return;
+                    this.canvasItems = [];
+                    this.persistCanvas();
                 },
 
                 displayedSkills() {
@@ -1986,11 +2120,10 @@
                         return vAnalyser;
                     }
 
-                    // 1) Playback pitch/rate shaping
+                    // 1) Playback pitch/rate shaping (strictly natural bounds — never slow-motion or robotic)
                     if (isFallbackEngine) {
-                        // Wide pitch & cadence separation so ALL 8 voices & cloned voices sound clearly distinct even on fallback
-                        const pitchRatio = Number(voice.fallback_pitch || 1.0) * (1 + Number(this.voicePitchOffset || 0) * 0.008);
-                        const clampedPitch = Math.max(0.58, Math.min(1.30, pitchRatio));
+                        const pitchRatio = Number(voice.fallback_pitch || 1.0) * (1 + Number(this.voicePitchOffset || 0) * 0.005);
+                        const clampedPitch = Math.max(0.82, Math.min(1.16, pitchRatio));
                         try {
                             audio.preservesPitch = false;
                             audio.mozPreservesPitch = false;
@@ -2004,55 +2137,69 @@
                         } catch (e) {}
                     }
 
-                    // 2) Per-character Acoustic Studio DSP Chain (gives EVERY female & male voice its own unmistakable signature!)
+                    // 2) Broadcast Studio Mastering DSP Chain
+                    // Clean microphone & vocal-tract EQ so EVERY male & female voice sounds natural, pleasant & clearly distinct
                     const profile = voice.dsp_profile || 'anchor_warm';
-                    const bassDb = Number(voice.bass_db ?? (voice.gender === 'male' ? 6.0 : 1.0));
+                    const bassDb = Number(voice.bass_db ?? (voice.gender === 'male' ? 3.0 : 1.0));
                     const midDb = Number(voice.mid_db ?? 1.5);
-                    const trebleDb = Number(voice.treble_db ?? 2.0);
+                    const trebleDb = Number(voice.treble_db ?? 1.5);
 
                     const hp = ctx.createBiquadFilter();
                     hp.type = 'highpass';
-                    hp.frequency.value = profile === 'field_reporter' ? 270 : (profile === 'bright_youth' ? 170 : 70);
+                    hp.frequency.value = profile === 'field_reporter'
+                        ? 210
+                        : (profile === 'sport_energy' ? 125 : (profile === 'bright_youth' ? 150 : (profile === 'senior_elder' ? 58 : 75)));
 
                     const lowShelf = ctx.createBiquadFilter();
                     lowShelf.type = 'lowshelf';
-                    lowShelf.frequency.value = voice.gender === 'male' ? 160 : 230;
+                    lowShelf.frequency.value = profile === 'senior_elder'
+                        ? 112
+                        : (profile === 'cinema_warm' ? 130 : (voice.gender === 'male' ? 148 : 210));
                     lowShelf.gain.value = bassDb;
 
+                    // Anti-mud boxiness notch (380-480 Hz) so male dubbing voices sound clean like a Neumann studio mic
+                    const mudCut = ctx.createBiquadFilter();
+                    mudCut.type = 'peaking';
+                    mudCut.frequency.value = profile === 'senior_elder' ? 460 : (profile === 'cinema_warm' ? 410 : 380);
+                    mudCut.Q.value = 1.4;
+                    mudCut.gain.value = profile === 'senior_elder'
+                        ? -2.5
+                        : (profile === 'cinema_warm' ? -2.2 : (profile === 'baritone_anchor' ? -1.4 : (profile === 'velvet_promo' ? -1.5 : 0)));
+
+                    // Vocal presence / character formant band
                     const midPeak = ctx.createBiquadFilter();
                     midPeak.type = 'peaking';
-                    midPeak.frequency.value = profile === 'field_reporter' ? 2100 : (profile === 'velvet_promo' ? 1200 : 2500);
-                    midPeak.Q.value = profile === 'field_reporter' ? 2.2 : 1.1;
+                    midPeak.frequency.value = profile === 'field_reporter'
+                        ? 2200
+                        : (profile === 'sport_energy'
+                            ? 2450
+                            : (profile === 'cinema_warm'
+                                ? 3200
+                                : (profile === 'senior_elder'
+                                    ? 270
+                                    : (profile === 'velvet_promo' ? 1400 : 2800))));
+                    midPeak.Q.value = profile === 'field_reporter' ? 1.8 : (profile === 'senior_elder' ? 1.2 : 1.1);
                     midPeak.gain.value = midDb;
 
                     const highShelf = ctx.createBiquadFilter();
                     highShelf.type = 'highshelf';
-                    highShelf.frequency.value = profile === 'bright_youth' ? 3800 : 4800;
+                    highShelf.frequency.value = profile === 'senior_elder'
+                        ? 4200
+                        : (profile === 'bright_youth' ? 4400 : (profile === 'sport_energy' ? 5200 : 5800));
                     highShelf.gain.value = trebleDb;
 
                     const comp = ctx.createDynamicsCompressor();
-                    comp.threshold.value = -20;
-                    comp.knee.value = 18;
-                    comp.ratio.value = profile === 'field_reporter' ? 6 : 3.5;
+                    comp.threshold.value = -18;
+                    comp.knee.value = 20;
+                    comp.ratio.value = profile === 'field_reporter' ? 4.2 : (profile === 'sport_energy' ? 3.5 : 2.6);
 
                     srcNode.connect(hp);
                     hp.connect(lowShelf);
-                    lowShelf.connect(midPeak);
+                    lowShelf.connect(mudCut);
+                    mudCut.connect(midPeak);
                     midPeak.connect(highShelf);
                     highShelf.connect(comp);
                     comp.connect(vAnalyser);
-
-                    // Subtle studio room warmth for cinematic / velvet dubbing voices
-                    if (profile === 'velvet_promo' || profile === 'cinema_deep') {
-                        const delay = ctx.createDelay(0.25);
-                        delay.delayTime.value = profile === 'cinema_deep' ? 0.055 : 0.032;
-                        const wetGain = ctx.createGain();
-                        wetGain.gain.value = profile === 'cinema_deep' ? 0.16 : 0.11;
-                        comp.connect(delay);
-                        delay.connect(wetGain);
-                        wetGain.connect(vAnalyser);
-                    }
-
                     vAnalyser.connect(this._masterGain);
                     return vAnalyser;
                 },
@@ -2454,8 +2601,20 @@
                             const utter = new SpeechSynthesisUtterance(trimmed);
                             utter.lang = 'id-ID';
                             if (idVoice) utter.voice = idVoice;
-                            utter.rate = Math.max(0.75, Math.min(1.25, (voice.role === 'dubbing' ? 0.94 : 1.0) + Number(this.voiceRateOffset || 0) * 0.008));
-                            utter.pitch = voice.gender === 'male' ? 0.72 : 1.12;
+                            const baseFallbackRate = Number(voice.fallback_rate || (voice.role === 'dubbing' ? 0.93 : 1.0));
+                            utter.rate = Math.max(0.84, Math.min(1.18, baseFallbackRate + Number(this.voiceRateOffset || 0) * 0.006));
+                            const profilePitchMap = {
+                                baritone_anchor: 0.94,
+                                sport_energy: 1.06,
+                                cinema_warm: 0.89,
+                                senior_elder: 0.83,
+                                anchor_warm: 0.98,
+                                field_reporter: 1.08,
+                                velvet_promo: 0.92,
+                                bright_youth: 1.14,
+                            };
+                            const basePitch = profilePitchMap[voice.dsp_profile] ?? (voice.gender === 'male' ? 0.90 : 1.02);
+                            utter.pitch = Math.max(0.78, Math.min(1.22, basePitch + Number(this.voicePitchOffset || 0) * 0.01));
                             utter.onstart = () => {
                                 this._speechSpeaking = true;
                                 this._speechWordPulse = 0.9;
@@ -3715,23 +3874,16 @@
                             ],
                     };
 
-                    this.sessions = [newSession, ...this.sessions.slice(0, 9)];
+                    // Deduplicate identical prompt+tab sessions so sidebar stays neat and uncluttered
+                    const normPrompt = text.toLowerCase();
+                    const remaining = this.sessions.filter(
+                        (s) => !((s.tab || '') === this.activeComposerTab && String(s.prompt || '').trim().toLowerCase() === normPrompt)
+                    );
+                    this.sessions = [newSession, ...remaining.slice(0, 14)];
                     this.activeSessionId = newSession.id;
                     this.activeResult = newSession;
                     this.$nextTick(() => this.initResultVideoPlayer(newSession));
-
-                    try {
-                        localStorage.setItem('nusatv_prod_sessions', JSON.stringify(this.sessions));
-                    } catch (e) {
-                        try {
-                            const compact = this.sessions.map((s) => ({
-                                ...s,
-                                sourceVideoUrl: null,
-                                thumb: (s.thumb && s.thumb.length > 60000) ? '/images/tv/studio-hero.jpg' : s.thumb,
-                            }));
-                            localStorage.setItem('nusatv_prod_sessions', JSON.stringify(compact));
-                        } catch (e2) {}
-                    }
+                    this.persistSessions();
                 },
 
                 saveToCanvas() {
@@ -3742,9 +3894,7 @@
                             id: this.activeResult.id,
                             title: this.activeResult.title,
                         });
-                        try {
-                            localStorage.setItem('nusatv_prod_canvas', JSON.stringify(this.canvasItems));
-                        } catch (e) {}
+                        this.persistCanvas();
                     }
                 },
 

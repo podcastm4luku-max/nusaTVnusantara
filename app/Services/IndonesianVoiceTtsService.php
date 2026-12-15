@@ -9,12 +9,21 @@ use Illuminate\Support\Str;
 class IndonesianVoiceTtsService
 {
     private const TRUSTED_CLIENT_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
-    private const CHROMIUM_FULL_VERSION = '130.0.2849.68';
-    private const SEC_MS_GEC_VERSION = '1-130.0.2849.68';
+    private const CHROMIUM_FULL_VERSION = '143.0.3650.75';
+    private const SEC_MS_GEC_VERSION = '1-143.0.3650.75';
     private const CLONES_STORE = 'voice-clones.json';
 
+    protected ?string $lastEdgeError = null;
+    protected int $clockSkewSec = 0;
+
+    public function getLastEdgeError(): ?string
+    {
+        return $this->lastEdgeError;
+    }
+
     /**
-     * Built-in catalog of 8 distinctly characterized Indonesian voices (Male & Female, News Anchor & Dubbing).
+     * Built-in catalog of 8 natural, distinctly characterized Indonesian voices (Male & Female, News Anchor & Dubbing).
+     * All pitch/rate prosody values stay inside the natural human sweet spot so voices sound warm, authentic, and pleasant.
      */
     public static function builtInCatalog(): array
     {
@@ -26,16 +35,16 @@ class IndonesianVoiceTtsService
                 'gender_label' => 'Perempuan',
                 'role' => 'news_anchor',
                 'role_label' => 'Pembaca Berita',
-                'style' => 'Dewasa, tegas & formal (Studio Berita Utama)',
+                'style' => 'Dewasa, tegas & jernih (Studio Berita Utama)',
                 'edge_voice' => 'id-ID-GadisNeural',
-                'ssml_pitch' => '-8Hz',
+                'ssml_pitch' => '-4Hz',
                 'ssml_rate' => '+0%',
-                'fallback_rate' => 0.98,
-                'fallback_pitch' => 0.92,
+                'fallback_rate' => 0.99,
+                'fallback_pitch' => 0.95,
                 'dsp_profile' => 'anchor_warm',
-                'bass_db' => 3.5,
-                'mid_db' => 2.0,
-                'treble_db' => 2.5,
+                'bass_db' => 2.5,
+                'mid_db' => 1.8,
+                'treble_db' => 2.0,
                 'is_cloned' => false,
             ],
             'anchor_male_rendy' => [
@@ -45,16 +54,16 @@ class IndonesianVoiceTtsService
                 'gender_label' => 'Laki-laki',
                 'role' => 'news_anchor',
                 'role_label' => 'Pembaca Berita',
-                'style' => 'Bariton tegas & berwibawa (Detik News)',
+                'style' => 'Bariton studio tegas & berwibawa (Berita Utama)',
                 'edge_voice' => 'id-ID-ArdiNeural',
-                'ssml_pitch' => '-6Hz',
-                'ssml_rate' => '+0%',
-                'fallback_rate' => 0.84,
-                'fallback_pitch' => 0.76,
+                'ssml_pitch' => '-3Hz',
+                'ssml_rate' => '+1%',
+                'fallback_rate' => 0.95,
+                'fallback_pitch' => 0.87,
                 'dsp_profile' => 'baritone_anchor',
-                'bass_db' => 6.0,
-                'mid_db' => 2.5,
-                'treble_db' => 1.5,
+                'bass_db' => 2.8,
+                'mid_db' => 2.2,
+                'treble_db' => 1.6,
                 'is_cloned' => false,
             ],
             'anchor_female_siti' => [
@@ -64,16 +73,16 @@ class IndonesianVoiceTtsService
                 'gender_label' => 'Perempuan',
                 'role' => 'news_anchor',
                 'role_label' => 'Pembaca Berita',
-                'style' => 'Cepat, tajam & vokal mic lapangan (Reporter)',
+                'style' => 'Lincah, aktual & vokal reporter lapangan',
                 'edge_voice' => 'id-ID-GadisNeural',
-                'ssml_pitch' => '+22Hz',
-                'ssml_rate' => '+14%',
-                'fallback_rate' => 1.14,
-                'fallback_pitch' => 1.09,
+                'ssml_pitch' => '+10Hz',
+                'ssml_rate' => '+9%',
+                'fallback_rate' => 1.09,
+                'fallback_pitch' => 1.05,
                 'dsp_profile' => 'field_reporter',
-                'bass_db' => -5.0,
-                'mid_db' => 6.0,
-                'treble_db' => 3.0,
+                'bass_db' => -3.0,
+                'mid_db' => 4.2,
+                'treble_db' => 2.5,
                 'is_cloned' => false,
             ],
             'anchor_male_kevin' => [
@@ -83,16 +92,16 @@ class IndonesianVoiceTtsService
                 'gender_label' => 'Laki-laki',
                 'role' => 'news_anchor',
                 'role_label' => 'Pembaca Berita',
-                'style' => 'Cepat, bertenaga & dinamis (Sport & Breaking)',
+                'style' => 'Tenor muda, segar & enerjik (Sport & Breaking)',
                 'edge_voice' => 'id-ID-ArdiNeural',
-                'ssml_pitch' => '+18Hz',
-                'ssml_rate' => '+15%',
-                'fallback_rate' => 0.96,
-                'fallback_pitch' => 0.86,
+                'ssml_pitch' => '+10Hz',
+                'ssml_rate' => '+9%',
+                'fallback_rate' => 1.03,
+                'fallback_pitch' => 0.95,
                 'dsp_profile' => 'sport_energy',
-                'bass_db' => 3.0,
-                'mid_db' => 5.5,
-                'treble_db' => 4.0,
+                'bass_db' => -2.0,
+                'mid_db' => 3.5,
+                'treble_db' => 3.0,
                 'is_cloned' => false,
             ],
             'dub_male_marvin' => [
@@ -102,16 +111,16 @@ class IndonesianVoiceTtsService
                 'gender_label' => 'Laki-laki',
                 'role' => 'dubbing',
                 'role_label' => 'Dubbing',
-                'style' => 'Berat, hangat & sinematik (Dokumenter Maluku)',
-                'edge_voice' => 'ms-MY-OsmanNeural',
-                'ssml_pitch' => '-20Hz',
-                'ssml_rate' => '-10%',
-                'fallback_rate' => 0.76,
-                'fallback_pitch' => 0.68,
-                'dsp_profile' => 'cinema_deep',
-                'bass_db' => 9.0,
-                'mid_db' => -1.5,
-                'treble_db' => -1.0,
+                'style' => 'Hangat, halus & natural (Dubbing Dokumenter)',
+                'edge_voice' => 'id-ID-ArdiNeural',
+                'ssml_pitch' => '-8Hz',
+                'ssml_rate' => '-5%',
+                'fallback_rate' => 0.92,
+                'fallback_pitch' => 0.85,
+                'dsp_profile' => 'cinema_warm',
+                'bass_db' => 4.0,
+                'mid_db' => -1.2,
+                'treble_db' => 1.2,
                 'is_cloned' => false,
             ],
             'dub_female_clara' => [
@@ -121,16 +130,16 @@ class IndonesianVoiceTtsService
                 'gender_label' => 'Perempuan',
                 'role' => 'dubbing',
                 'role_label' => 'Dubbing',
-                'style' => 'Lembut, hangat & elegan (Iklan & Promo)',
-                'edge_voice' => 'ms-MY-YasminNeural',
-                'ssml_pitch' => '-14Hz',
-                'ssml_rate' => '-8%',
-                'fallback_rate' => 0.90,
-                'fallback_pitch' => 0.85,
+                'style' => 'Lembut, hangat & ramah (Iklan, Promo & Narasi)',
+                'edge_voice' => 'id-ID-GadisNeural',
+                'ssml_pitch' => '-9Hz',
+                'ssml_rate' => '-6%',
+                'fallback_rate' => 0.93,
+                'fallback_pitch' => 0.90,
                 'dsp_profile' => 'velvet_promo',
-                'bass_db' => 5.5,
+                'bass_db' => 3.5,
                 'mid_db' => -1.0,
-                'treble_db' => 4.0,
+                'treble_db' => 2.5,
                 'is_cloned' => false,
             ],
             'dub_male_hendrik' => [
@@ -140,16 +149,16 @@ class IndonesianVoiceTtsService
                 'gender_label' => 'Laki-laki',
                 'role' => 'dubbing',
                 'role_label' => 'Dubbing',
-                'style' => 'Sangat dalam, tenang & matang (Narator Senior)',
+                'style' => 'Berat matang, tenang & berwibawa (Narator Senior)',
                 'edge_voice' => 'id-ID-ArdiNeural',
-                'ssml_pitch' => '-32Hz',
-                'ssml_rate' => '-15%',
-                'fallback_rate' => 0.72,
-                'fallback_pitch' => 0.62,
+                'ssml_pitch' => '-13Hz',
+                'ssml_rate' => '-9%',
+                'fallback_rate' => 0.88,
+                'fallback_pitch' => 0.82,
                 'dsp_profile' => 'senior_elder',
-                'bass_db' => 10.5,
-                'mid_db' => 0.5,
-                'treble_db' => -4.0,
+                'bass_db' => 5.0,
+                'mid_db' => 1.5,
+                'treble_db' => -1.8,
                 'is_cloned' => false,
             ],
             'dub_female_maya' => [
@@ -159,16 +168,16 @@ class IndonesianVoiceTtsService
                 'gender_label' => 'Perempuan',
                 'role' => 'dubbing',
                 'role_label' => 'Dubbing',
-                'style' => 'Muda, tinggi, ceria & segar (Hiburan & Konten)',
+                'style' => 'Muda, ceria & ringan (Hiburan & Konten Digital)',
                 'edge_voice' => 'id-ID-GadisNeural',
-                'ssml_pitch' => '+38Hz',
-                'ssml_rate' => '+9%',
-                'fallback_rate' => 1.12,
-                'fallback_pitch' => 1.20,
+                'ssml_pitch' => '+16Hz',
+                'ssml_rate' => '+6%',
+                'fallback_rate' => 1.07,
+                'fallback_pitch' => 1.11,
                 'dsp_profile' => 'bright_youth',
-                'bass_db' => -3.5,
-                'mid_db' => 2.5,
-                'treble_db' => 6.0,
+                'bass_db' => -2.2,
+                'mid_db' => 2.0,
+                'treble_db' => 3.8,
                 'is_cloned' => false,
             ],
         ];
@@ -239,13 +248,15 @@ class IndonesianVoiceTtsService
             }
         }
 
-        // Map detected human F0 (Hz) into Edge Neural SSML pitch offset & fallback pitch multiplier
-        $baseRefHz = $gender === 'male' ? 128 : 215;
-        $ssmlPitchDelta = max(-38, min(38, (int) round(($detectedPitchHz - $baseRefHz) * 0.48)));
+        // Map detected human F0 (Hz) into natural Edge Neural SSML pitch offset & fallback pitch multiplier
+        $baseRefHz = $gender === 'male' ? 125 : 215;
+        $ssmlPitchDelta = max(-16, min(18, (int) round(($detectedPitchHz - $baseRefHz) * 0.32)));
         $ssmlPitchStr = ($ssmlPitchDelta >= 0 ? '+' : '') . $ssmlPitchDelta . 'Hz';
 
-        // Google fallback base is ~205Hz female; scale ratio cleanly toward detected F0
-        $fallbackPitch = round(max(0.60, min(1.26, $detectedPitchHz / 205.0)), 2);
+        // Keep fallback pitch inside natural intelligible bounds (never distorted slow-motion)
+        $fallbackPitch = $gender === 'male'
+            ? round(max(0.82, min(0.96, 0.80 + (($detectedPitchHz - 90) / 80) * 0.14)), 2)
+            : round(max(0.92, min(1.14, $detectedPitchHz / 205.0)), 2);
 
         $entry = [
             'id' => $id,
@@ -363,13 +374,14 @@ class IndonesianVoiceTtsService
 
         $baseRate = (int) preg_replace('/[^-\d]/', '', (string) $voice['ssml_rate']);
         $basePitch = (int) preg_replace('/[^-\d]/', '', (string) $voice['ssml_pitch']);
-        $finalRate = max(-35, min(35, $baseRate + (int) ($rateOffsetPct ?? 0)));
-        $finalPitch = max(-42, min(42, $basePitch + (int) ($pitchOffsetHz ?? 0)));
+        $finalRate = max(-22, min(24, $baseRate + (int) ($rateOffsetPct ?? 0)));
+        $finalPitch = max(-18, min(22, $basePitch + (int) ($pitchOffsetHz ?? 0)));
 
         $rateStr = ($finalRate >= 0 ? '+' : '') . $finalRate . '%';
         $pitchStr = ($finalPitch >= 0 ? '+' : '') . $finalPitch . 'Hz';
 
-        // 1. Primary: Pure-PHP Microsoft Edge Neural TTS (real Male/Female + Nusantara voices)
+        // 1. Primary: Pure-PHP Microsoft Edge Neural TTS (real natural id-ID-ArdiNeural male & id-ID-GadisNeural female)
+        $this->lastEdgeError = null;
         $edgeMp3 = $this->synthesizeViaEdgeNeural($cleanText, (string) $voice['edge_voice'], $rateStr, $pitchStr);
         if ($edgeMp3 !== null && strlen($edgeMp3) > 512) {
             return [
@@ -444,27 +456,34 @@ class IndonesianVoiceTtsService
     }
 
     /**
-     * Pure-PHP WebSocket client for Microsoft Edge Read Aloud Neural TTS.
+     * Pure-PHP WebSocket client for Microsoft Edge Read Aloud Neural TTS
+     * (with MUID cookie header, updated Chromium build, and automatic clock-skew retry).
      */
     protected function synthesizeViaEdgeNeural(string $text, string $edgeVoiceName, string $rateStr, string $pitchStr): ?string
     {
         $hosts = [
-            'speech.platform.bing.com',
             'api.msedgeservices.com',
+            'speech.platform.bing.com',
         ];
 
-        $secMsGec = $this->generateSecMsGec();
-        $connectionId = strtoupper(str_replace('-', '', (string) Str::uuid()));
-        $path = '/consumer/speech/synthesize/readaloud/edge/v1'
-            . '?TrustedClientToken=' . self::TRUSTED_CLIENT_TOKEN
-            . '&Sec-MS-GEC=' . $secMsGec
-            . '&Sec-MS-GEC-Version=' . self::SEC_MS_GEC_VERSION
-            . '&ConnectionId=' . $connectionId;
-
         foreach ($hosts as $host) {
-            $audio = $this->runEdgeWebSocket($host, $path, $text, $edgeVoiceName, $rateStr, $pitchStr);
-            if ($audio !== null && strlen($audio) > 512) {
-                return $audio;
+            for ($attempt = 0; $attempt < 2; $attempt++) {
+                $secMsGec = $this->generateSecMsGec();
+                $connectionId = strtolower(str_replace('-', '', (string) Str::uuid()));
+                $path = '/consumer/speech/synthesize/readaloud/edge/v1'
+                    . '?TrustedClientToken=' . self::TRUSTED_CLIENT_TOKEN
+                    . '&ConnectionId=' . $connectionId
+                    . '&Sec-MS-GEC=' . $secMsGec
+                    . '&Sec-MS-GEC-Version=' . self::SEC_MS_GEC_VERSION;
+
+                $skewRetry = false;
+                $audio = $this->runEdgeWebSocket($host, $path, $text, $edgeVoiceName, $rateStr, $pitchStr, $skewRetry);
+                if ($audio !== null && strlen($audio) > 512) {
+                    return $audio;
+                }
+                if (! $skewRetry) {
+                    break;
+                }
             }
         }
 
@@ -473,13 +492,19 @@ class IndonesianVoiceTtsService
 
     protected function generateSecMsGec(): string
     {
-        $ticks = (int) floor((time() + 11644473600) / 300) * 300;
+        $unixNow = time() + $this->clockSkewSec;
+        $ticks = (int) floor(($unixNow + 11644473600) / 300) * 300;
         $ticks100ns = number_format($ticks * 10000000, 0, '', '');
 
         return strtoupper(hash('sha256', $ticks100ns . self::TRUSTED_CLIENT_TOKEN));
     }
 
-    protected function runEdgeWebSocket(string $host, string $path, string $text, string $edgeVoiceName, string $rateStr, string $pitchStr): ?string
+    protected function generateMuid(): string
+    {
+        return strtoupper(bin2hex(random_bytes(16)));
+    }
+
+    protected function runEdgeWebSocket(string $host, string $path, string $text, string $edgeVoiceName, string $rateStr, string $pitchStr, bool &$skewRetry = false): ?string
     {
         $context = stream_context_create([
             'ssl' => [
@@ -494,6 +519,8 @@ class IndonesianVoiceTtsService
         $errstr = '';
         $socket = @stream_socket_client("tls://{$host}:443", $errno, $errstr, 5, STREAM_CLIENT_CONNECT, $context);
         if (! is_resource($socket)) {
+            $this->lastEdgeError = "{$host}: socket error ({$errno}) {$errstr}";
+
             return null;
         }
 
@@ -501,7 +528,9 @@ class IndonesianVoiceTtsService
 
         try {
             $wsKey = base64_encode(random_bytes(16));
-            $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' . self::CHROMIUM_FULL_VERSION . ' Safari/537.36 Edg/' . self::CHROMIUM_FULL_VERSION;
+            $muid = $this->generateMuid();
+            $major = explode('.', self::CHROMIUM_FULL_VERSION)[0] ?? '143';
+            $ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{$major}.0.0.0 Safari/537.36 Edg/{$major}.0.0.0";
 
             $handshake = "GET {$path} HTTP/1.1\r\n"
                 . "Host: {$host}\r\n"
@@ -512,9 +541,14 @@ class IndonesianVoiceTtsService
                 . "Origin: chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold\r\n"
                 . "Pragma: no-cache\r\n"
                 . "Cache-Control: no-cache\r\n"
+                . "Accept-Encoding: gzip, deflate, br, zstd\r\n"
+                . "Accept-Language: en-US,en;q=0.9\r\n"
+                . "Cookie: muid={$muid};\r\n"
                 . "User-Agent: {$ua}\r\n\r\n";
 
             if (@fwrite($socket, $handshake) === false) {
+                $this->lastEdgeError = "{$host}: failed writing handshake";
+
                 return null;
             }
 
@@ -522,19 +556,35 @@ class IndonesianVoiceTtsService
             while (! str_contains($responseHeaders, "\r\n\r\n")) {
                 $chunk = @fread($socket, 1024);
                 if ($chunk === false || $chunk === '') {
+                    $this->lastEdgeError = "{$host}: empty handshake response";
+
                     return null;
                 }
                 $responseHeaders .= $chunk;
                 if (strlen($responseHeaders) > 8192) {
+                    $this->lastEdgeError = "{$host}: oversized handshake header";
+
                     return null;
                 }
             }
 
             if (! preg_match('/^HTTP\/1\.[01]\s+101\b/i', $responseHeaders)) {
+                $statusLine = strtok($responseHeaders, "\r\n") ?: 'unknown status';
+                $this->lastEdgeError = "{$host}: {$statusLine}";
+
+                // Auto-adjust clock skew if server returned 403 with a Date header
+                if (str_contains($statusLine, '403') && preg_match('/^Date:\s*(.+)$/mi', $responseHeaders, $dm)) {
+                    $serverTs = strtotime(trim($dm[1]));
+                    if ($serverTs !== false && abs($serverTs - (time() + $this->clockSkewSec)) > 30) {
+                        $this->clockSkewSec = $serverTs - time();
+                        $skewRetry = true;
+                    }
+                }
+
                 return null;
             }
 
-            $timestamp = gmdate('D M d Y H:i:s') . ' GMT+0000 (Coordinated Universal Time)';
+            $timestamp = gmdate('D M d Y H:i:s', time() + $this->clockSkewSec) . ' GMT+0000 (Coordinated Universal Time)';
             $configPayload = "X-Timestamp:{$timestamp}\r\n"
                 . "Content-Type:application/json; charset=utf-8\r\n"
                 . "Path:speech.config\r\n\r\n"
@@ -595,8 +645,16 @@ class IndonesianVoiceTtsService
                 }
             }
 
-            return $mp3Buffer !== '' ? $mp3Buffer : null;
-        } catch (\Throwable) {
+            if ($mp3Buffer === '') {
+                $this->lastEdgeError = "{$host}: connected (101) but received 0 audio bytes";
+
+                return null;
+            }
+
+            return $mp3Buffer;
+        } catch (\Throwable $e) {
+            $this->lastEdgeError = "{$host}: exception " . $e->getMessage();
+
             return null;
         } finally {
             @fclose($socket);
