@@ -1399,18 +1399,50 @@
                     this.cloudAiRendering = false;
                 },
 
+                async compressImageForUpload(source) {
+                    if (!source || !String(source).startsWith('data:image/')) {
+                        return source || '/images/tv/studio-hero.jpg';
+                    }
+                    return await new Promise((resolve) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            try {
+                                const maxSide = 1280;
+                                let w = img.naturalWidth || 1280;
+                                let h = img.naturalHeight || 720;
+                                if (w > maxSide || h > maxSide) {
+                                    const ratio = Math.min(maxSide / w, maxSide / h);
+                                    w = Math.round(w * ratio);
+                                    h = Math.round(h * ratio);
+                                }
+                                const c = document.createElement('canvas');
+                                c.width = w;
+                                c.height = h;
+                                const ctx = c.getContext('2d');
+                                ctx.drawImage(img, 0, 0, w, h);
+                                resolve(c.toDataURL('image/jpeg', 0.86));
+                            } catch (e) {
+                                resolve(source);
+                            }
+                        };
+                        img.onerror = () => resolve(source);
+                        img.src = source;
+                    });
+                },
+
                 async renderCloudAiVideo() {
                     if (!this.activeResult || this.cloudAiRendering) return;
 
                     this.stopCloudPoll();
                     this.cloudAiError = false;
                     this.cloudAiRendering = true;
-                    this.cloudAiMessage = 'Mengirim foto & naskah ke API Video AI (fal.ai)...';
+                    this.cloudAiMessage = 'Menyiapkan foto & naskah untuk API Video AI (fal.ai)...';
 
                     const payload = this.activeResult.precisionPayload;
+                    const compactImage = await this.compressImageForUpload(this.activeResult.thumb || '/images/tv/studio-hero.jpg');
                     const body = {
-                        prompt: this.activeResult.prompt || 'Animasikan foto sumber secara natural dengan akurasi jurnalistik tinggi.',
-                        image_source: this.activeResult.thumb || '/images/tv/studio-hero.jpg',
+                        prompt: this.cleanNewsScript(this.activeResult.prompt) || 'Animasikan foto sumber secara natural dengan akurasi jurnalistik tinggi.',
+                        image_source: compactImage,
                         animation_mode: this.resolvedAnimationMode(),
                         aspect_ratio: payload?.output?.aspect_ratio || '16:9',
                         duration: payload?.output?.duration || '5d',
@@ -1419,8 +1451,10 @@
                     };
 
                     try {
+                        this.cloudAiMessage = 'Mengirim permintaan render ke fal.ai...';
                         const res = await fetch(this.aiGenerateUrl, {
                             method: 'POST',
+                            credentials: 'same-origin',
                             headers: {
                                 'Content-Type': 'application/json',
                                 'Accept': 'application/json',
@@ -1428,12 +1462,31 @@
                             },
                             body: JSON.stringify(body),
                         });
-                        const data = await res.json();
 
-                        if (!data.ok) {
+                        let data = null;
+                        const rawText = await res.text();
+                        try {
+                            data = JSON.parse(rawText);
+                        } catch (parseErr) {
                             this.cloudAiRendering = false;
                             this.cloudAiError = true;
-                            this.cloudAiMessage = data.message || 'Gagal memulai render Video AI.';
+                            this.cloudAiMessage = `Server merespons HTTP ${res.status} (bukan JSON). Silakan refresh halaman (Ctrl+F5) lalu coba lagi.`;
+                            return;
+                        }
+
+                        if (!res.ok || !data || !data.ok) {
+                            this.cloudAiRendering = false;
+                            this.cloudAiError = true;
+                            if (res.status === 419) {
+                                this.cloudAiMessage = 'Sesi halaman kedaluwarsa (HTTP 419). Silakan refresh halaman (F5) lalu klik Render AI HD lagi.';
+                            } else if (data && data.message) {
+                                this.cloudAiMessage = data.message;
+                            } else if (data && data.errors) {
+                                const firstErr = Object.values(data.errors).flat()[0];
+                                this.cloudAiMessage = `Validasi gagal (HTTP ${res.status}): ${firstErr || 'Periksa input Anda.'}`;
+                            } else {
+                                this.cloudAiMessage = `Gagal memulai render Video AI (HTTP ${res.status}).`;
+                            }
                             return;
                         }
 

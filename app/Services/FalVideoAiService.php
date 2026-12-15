@@ -312,12 +312,22 @@ class FalVideoAiService
 
             if (! $res->successful()) {
                 $errDetail = $res->json('detail') ?: $res->json('message') ?: mb_substr($res->body(), 0, 240);
+                $errText = is_string($errDetail) ? $errDetail : json_encode($errDetail);
+                $lowerErr = strtolower((string) $errText);
+
+                if (str_contains($lowerErr, 'balance') || str_contains($lowerErr, 'credit') || $res->status() === 402) {
+                    $friendly = 'Saldo kredit fal.ai belum terisi / habis. Silakan top up di https://fal.ai/dashboard/billing.';
+                } elseif ($res->status() === 401 || $res->status() === 403) {
+                    $friendly = 'API Key fal.ai ditolak (HTTP ' . $res->status() . '). Pastikan API Key asli dari fal.ai sudah disimpan di Admin → Pengaturan Stasiun & Live.';
+                } else {
+                    $friendly = 'fal.ai menolak permintaan (HTTP ' . $res->status() . ' • ' . $model . '): ' . $errText;
+                }
 
                 return [
                     'ok' => false,
                     'configured' => true,
                     'model' => $model,
-                    'message' => 'fal.ai menolak permintaan (HTTP ' . $res->status() . '): ' . (is_string($errDetail) ? $errDetail : json_encode($errDetail)),
+                    'message' => $friendly,
                 ];
             }
 
