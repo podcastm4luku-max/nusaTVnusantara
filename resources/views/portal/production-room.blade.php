@@ -433,7 +433,73 @@
                                                     :class="voiceFilter === flt.id ? 'bg-blue-500 text-white' : 'bg-white/5 text-slate-300 hover:bg-white/10'"
                                                     x-text="flt.label"></button>
                                             </template>
+                                            <button type="button" @click="cloneDrawerOpen = !cloneDrawerOpen"
+                                                class="ml-1 rounded-md border px-2.5 py-1 text-[10px] font-extrabold transition"
+                                                :class="cloneDrawerOpen ? 'border-purple-400 bg-purple-500/30 text-purple-100' : 'border-purple-400/40 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25'">
+                                                <span x-text="cloneDrawerOpen ? '✕ Tutup Cloning' : '🧬 + Cloning Suara'"></span>
+                                            </button>
                                         </div>
+                                    </div>
+
+                                    {{-- Voice Cloning Drawer (Upload sample OR Record mic to clone another person's voice) --}}
+                                    <div x-show="cloneDrawerOpen" x-cloak
+                                        class="mt-3 rounded-xl border border-purple-400/35 bg-[#12101f] p-3">
+                                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
+                                            <div>
+                                                <div class="text-xs font-extrabold text-purple-200">🧬 Cloning Suara dari Orang Lain</div>
+                                                <p class="text-[10.5px] text-slate-400">
+                                                    Unggah rekaman suara orang (MP3/WAV/M4A/OGG, 5–30 detik) atau rekam langsung lewat mikrofon untuk meniru karakter suaranya.
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                                            <div class="sm:col-span-5">
+                                                <label class="block text-[10px] font-bold text-slate-300 uppercase">Nama Profil Suara</label>
+                                                <input type="text" x-model="cloneForm.name"
+                                                    placeholder="Contoh: Suara Presenter Ambon"
+                                                    class="mt-1 w-full rounded-lg border border-white/15 bg-[#151820] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-purple-400 focus:outline-none">
+                                            </div>
+                                            <div class="sm:col-span-3">
+                                                <label class="block text-[10px] font-bold text-slate-300 uppercase">Jenis Suara</label>
+                                                <select x-model="cloneForm.gender"
+                                                    class="mt-1 w-full rounded-lg border border-white/15 bg-[#151820] px-2 py-1.5 text-xs text-white focus:border-purple-400 focus:outline-none">
+                                                    <option value="female">♀ Perempuan</option>
+                                                    <option value="male">♂ Laki-laki</option>
+                                                </select>
+                                            </div>
+                                            <div class="sm:col-span-4">
+                                                <label class="block text-[10px] font-bold text-slate-300 uppercase">Peran</label>
+                                                <select x-model="cloneForm.role"
+                                                    class="mt-1 w-full rounded-lg border border-white/15 bg-[#151820] px-2 py-1.5 text-xs text-white focus:border-purple-400 focus:outline-none">
+                                                    <option value="news_anchor">Pembaca Berita</option>
+                                                    <option value="dubbing">Dubbing / Pengisi Suara</option>
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                                            <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-white/10 transition">
+                                                <input type="file" class="hidden" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm" @change="handleCloneFileUpload($event)">
+                                                <span>📁 Unggah Sampel Audio</span>
+                                            </label>
+
+                                            <button type="button" @click="toggleMicRecording()"
+                                                class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition"
+                                                :class="isRecordingClone ? 'border-rose-400 bg-rose-600 text-white animate-pulse' : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'">
+                                                <span x-text="isRecordingClone ? ('⏹ Stop Rekam (' + recordSeconds + 'd)') : '🎙 Rekam Suara (Mic)'"></span>
+                                            </button>
+
+                                            <button type="button" @click="saveClonedVoiceProfile()"
+                                                :disabled="cloneSaving || !cloneForm.audioData"
+                                                class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#e11d48] to-purple-600 px-3.5 py-1.5 text-[11px] font-extrabold text-white shadow hover:brightness-110 disabled:opacity-45 transition">
+                                                <span x-text="cloneSaving ? '⏳ Menyimpan...' : '🧬 Simpan Cloning Suara'"></span>
+                                            </button>
+                                        </div>
+
+                                        <div x-show="cloneStatusText" x-cloak
+                                            class="mt-2 rounded-lg border border-purple-400/25 bg-black/35 px-2.5 py-1.5 font-mono text-[10.5px] text-purple-200"
+                                            x-text="cloneStatusText"></div>
                                     </div>
 
                                     {{-- Voice Talent Cards Grid --}}
@@ -444,12 +510,15 @@
                                                 :class="selectedVoiceId === v.id ? 'border-amber-400/70 bg-amber-500/10' : 'border-white/10 bg-[#151820] hover:border-blue-400/40'">
                                                 <div class="flex min-w-0 items-center gap-2.5">
                                                     <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold text-white"
-                                                        :class="v.gender === 'male' ? 'bg-blue-600/80' : 'bg-rose-600/80'">
-                                                        <span x-text="v.gender === 'male' ? '♂' : '♀'"></span>
+                                                        :class="v.is_cloned ? 'bg-purple-600' : (v.gender === 'male' ? 'bg-blue-600/80' : 'bg-rose-600/80')">
+                                                        <span x-text="v.is_cloned ? '🧬' : (v.gender === 'male' ? '♂' : '♀')"></span>
                                                     </div>
                                                     <div class="min-w-0">
                                                         <div class="flex flex-wrap items-center gap-1.5">
                                                             <span class="truncate text-xs font-bold text-white" x-text="v.name"></span>
+                                                            <template x-if="v.is_cloned">
+                                                                <span class="rounded bg-purple-500/25 px-1.5 py-0.5 text-[9px] font-black text-purple-200 uppercase">CLONED</span>
+                                                            </template>
                                                             <span class="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase"
                                                                 :class="v.gender === 'male' ? 'bg-sky-500/20 text-sky-300' : 'bg-rose-500/20 text-rose-300'"
                                                                 x-text="v.gender_label"></span>
@@ -460,10 +529,17 @@
                                                         <p class="mt-0.5 truncate text-[10.5px] text-slate-400" x-text="v.style"></p>
                                                     </div>
                                                 </div>
-                                                <button type="button" @click.stop="auditionVoice(v)"
-                                                    class="shrink-0 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#e11d48] hover:border-[#e11d48] transition"
-                                                    :disabled="auditioningVoiceId === v.id"
-                                                    x-text="auditioningVoiceId === v.id ? '⏳' : '▶ Tes'"></button>
+                                                <div class="flex shrink-0 items-center gap-1">
+                                                    <button type="button" @click.stop="auditionVoice(v)"
+                                                        class="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#e11d48] hover:border-[#e11d48] transition"
+                                                        :disabled="auditioningVoiceId === v.id"
+                                                        x-text="auditioningVoiceId === v.id ? '⏳' : '▶ Tes'"></button>
+                                                    <template x-if="v.is_cloned">
+                                                        <button type="button" @click.stop="deleteClonedVoice(v.id)"
+                                                            class="rounded-lg border border-rose-400/25 bg-rose-500/10 px-1.5 py-1 text-[10px] text-rose-300 hover:bg-rose-600 hover:text-white transition"
+                                                            title="Hapus suara kloning">🗑</button>
+                                                    </template>
+                                                </div>
                                             </div>
                                         </template>
                                     </div>
@@ -514,15 +590,22 @@
                                             class="rounded-lg border border-white/10 bg-[#0e1117] px-2 py-1 text-[11px] font-semibold text-amber-200 focus:border-amber-400 focus:outline-none"
                                             title="Pilih Pengisi Suara / Pembaca Berita">
                                             <optgroup label="Pembaca Berita (News Anchor)">
-                                                <template x-for="v in voiceCatalog.filter(i => i.role === 'news_anchor')" :key="v.id">
+                                                <template x-for="v in voiceCatalog.filter(i => !i.is_cloned && i.role === 'news_anchor')" :key="v.id">
                                                     <option :value="v.id" x-text="(v.gender === 'male' ? '♂ ' : '♀ ') + v.name + ' (' + v.gender_label + ' • Berita)'"></option>
                                                 </template>
                                             </optgroup>
                                             <optgroup label="Dubbing / Pengisi Suara">
-                                                <template x-for="v in voiceCatalog.filter(i => i.role === 'dubbing')" :key="v.id">
+                                                <template x-for="v in voiceCatalog.filter(i => !i.is_cloned && i.role === 'dubbing')" :key="v.id">
                                                     <option :value="v.id" x-text="(v.gender === 'male' ? '♂ ' : '♀ ') + v.name + ' (' + v.gender_label + ' • Dubbing)'"></option>
                                                 </template>
                                             </optgroup>
+                                            <template x-if="voiceCatalog.some(i => i.is_cloned)">
+                                                <optgroup label="🧬 Cloning Suara (Orang Lain)">
+                                                    <template x-for="v in voiceCatalog.filter(i => i.is_cloned)" :key="v.id">
+                                                        <option :value="v.id" x-text="'🧬 ' + v.name + ' (' + v.gender_label + ')'"></option>
+                                                    </template>
+                                                </optgroup>
+                                            </template>
                                         </select>
                                     </div>
 
@@ -957,13 +1040,35 @@
                     { id: 'dubbing', label: 'Dubbing' },
                     { id: 'male', label: '♂ Laki-laki' },
                     { id: 'female', label: '♀ Perempuan' },
+                    { id: 'cloned', label: '🧬 Cloning' },
                 ],
                 voiceRateOffset: 0,
                 voicePitchOffset: 0,
                 auditioningVoiceId: null,
                 _auditionAudio: null,
                 _voiceBlobUrl: null,
+                cloneDrawerOpen: false,
+                cloneSaving: false,
+                cloneStatusText: '',
+                isRecordingClone: false,
+                recordSeconds: 0,
+                _micRecorder: null,
+                _micStream: null,
+                _micTimer: null,
+                _micChunks: [],
+                cloneForm: {
+                    name: '',
+                    gender: 'female',
+                    role: 'news_anchor',
+                    audioData: null,
+                    detected_pitch_hz: 210,
+                    bass_db: 2.0,
+                    mid_db: 1.5,
+                    treble_db: 2.5,
+                },
                 ttsUrlBase: @json(route('production.tts', [], false)),
+                voiceCloneStoreUrl: @json(route('production.voice-clone.store', [], false)),
+                voiceCloneDeleteBase: '/ruang-produksi/voice-clone',
                 aiGenerateUrl: @json(route('production.ai.generate', [], false)),
                 aiStatusUrl: @json(route('production.ai.status', [], false)),
                 csrfToken: @json(csrf_token()),
@@ -1816,6 +1921,7 @@
                     if (this.voiceFilter === 'dubbing') return list.filter((v) => v.role === 'dubbing');
                     if (this.voiceFilter === 'male') return list.filter((v) => v.gender === 'male');
                     if (this.voiceFilter === 'female') return list.filter((v) => v.gender === 'female');
+                    if (this.voiceFilter === 'cloned') return list.filter((v) => v.is_cloned);
                     return list;
                 },
 
@@ -1864,46 +1970,332 @@
                     return `${this.ttsUrlBase}?${q.toString()}`;
                 },
 
-                applyFallbackVocalShaping(audio, ctx, srcNode, voice, isFallbackEngine) {
+                applyFallbackVocalShaping(audio, ctx, srcNode, voice, isFallbackEngine, engineName = '') {
                     const vAnalyser = ctx.createAnalyser();
                     vAnalyser.fftSize = 256;
                     vAnalyser.smoothingTimeConstant = 0.45;
 
+                    // If Neural Voice Clone from fal.ai Chatterbox succeeded, play raw untouched neural audio
+                    if (engineName === 'fal-voice-clone') {
+                        try {
+                            audio.preservesPitch = true;
+                            audio.playbackRate = 1.0;
+                        } catch (e) {}
+                        srcNode.connect(vAnalyser);
+                        vAnalyser.connect(this._masterGain);
+                        return vAnalyser;
+                    }
+
+                    // 1) Playback pitch/rate shaping
                     if (isFallbackEngine) {
-                        // Shape fallback Google voice so Male sounds clearly deep/masculine & Female bright/crisp
-                        const rateShift = Number(voice.fallback_pitch || 1.0) * (1 + Number(this.voicePitchOffset || 0) * 0.006);
-                        const clampedPitch = Math.max(0.65, Math.min(1.28, rateShift));
+                        // Wide pitch & cadence separation so ALL 8 voices & cloned voices sound clearly distinct even on fallback
+                        const pitchRatio = Number(voice.fallback_pitch || 1.0) * (1 + Number(this.voicePitchOffset || 0) * 0.008);
+                        const clampedPitch = Math.max(0.58, Math.min(1.30, pitchRatio));
                         try {
                             audio.preservesPitch = false;
                             audio.mozPreservesPitch = false;
                             audio.webkitPreservesPitch = false;
                             audio.playbackRate = clampedPitch;
                         } catch (e) {}
-
-                        const lowShelf = ctx.createBiquadFilter();
-                        lowShelf.type = 'lowshelf';
-                        lowShelf.frequency.value = 180;
-                        lowShelf.gain.value = voice.gender === 'male' ? 9.5 : -2.5;
-
-                        const presence = ctx.createBiquadFilter();
-                        presence.type = 'peaking';
-                        presence.frequency.value = voice.gender === 'male' ? 2200 : 3200;
-                        presence.Q.value = 1.2;
-                        presence.gain.value = voice.gender === 'male' ? -2.0 : 3.5;
-
-                        srcNode.connect(lowShelf);
-                        lowShelf.connect(presence);
-                        presence.connect(vAnalyser);
                     } else {
                         try {
                             audio.preservesPitch = true;
                             audio.playbackRate = 1.0;
                         } catch (e) {}
-                        srcNode.connect(vAnalyser);
+                    }
+
+                    // 2) Per-character Acoustic Studio DSP Chain (gives EVERY female & male voice its own unmistakable signature!)
+                    const profile = voice.dsp_profile || 'anchor_warm';
+                    const bassDb = Number(voice.bass_db ?? (voice.gender === 'male' ? 6.0 : 1.0));
+                    const midDb = Number(voice.mid_db ?? 1.5);
+                    const trebleDb = Number(voice.treble_db ?? 2.0);
+
+                    const hp = ctx.createBiquadFilter();
+                    hp.type = 'highpass';
+                    hp.frequency.value = profile === 'field_reporter' ? 270 : (profile === 'bright_youth' ? 170 : 70);
+
+                    const lowShelf = ctx.createBiquadFilter();
+                    lowShelf.type = 'lowshelf';
+                    lowShelf.frequency.value = voice.gender === 'male' ? 160 : 230;
+                    lowShelf.gain.value = bassDb;
+
+                    const midPeak = ctx.createBiquadFilter();
+                    midPeak.type = 'peaking';
+                    midPeak.frequency.value = profile === 'field_reporter' ? 2100 : (profile === 'velvet_promo' ? 1200 : 2500);
+                    midPeak.Q.value = profile === 'field_reporter' ? 2.2 : 1.1;
+                    midPeak.gain.value = midDb;
+
+                    const highShelf = ctx.createBiquadFilter();
+                    highShelf.type = 'highshelf';
+                    highShelf.frequency.value = profile === 'bright_youth' ? 3800 : 4800;
+                    highShelf.gain.value = trebleDb;
+
+                    const comp = ctx.createDynamicsCompressor();
+                    comp.threshold.value = -20;
+                    comp.knee.value = 18;
+                    comp.ratio.value = profile === 'field_reporter' ? 6 : 3.5;
+
+                    srcNode.connect(hp);
+                    hp.connect(lowShelf);
+                    lowShelf.connect(midPeak);
+                    midPeak.connect(highShelf);
+                    highShelf.connect(comp);
+                    comp.connect(vAnalyser);
+
+                    // Subtle studio room warmth for cinematic / velvet dubbing voices
+                    if (profile === 'velvet_promo' || profile === 'cinema_deep') {
+                        const delay = ctx.createDelay(0.25);
+                        delay.delayTime.value = profile === 'cinema_deep' ? 0.055 : 0.032;
+                        const wetGain = ctx.createGain();
+                        wetGain.gain.value = profile === 'cinema_deep' ? 0.16 : 0.11;
+                        comp.connect(delay);
+                        delay.connect(wetGain);
+                        wetGain.connect(vAnalyser);
                     }
 
                     vAnalyser.connect(this._masterGain);
                     return vAnalyser;
+                },
+
+                async analyzeAudioSampleBlob(blob) {
+                    const fallback = {
+                        detected_pitch_hz: this.cloneForm.gender === 'male' ? 125 : 215,
+                        bass_db: this.cloneForm.gender === 'male' ? 6.0 : 1.5,
+                        mid_db: 1.5,
+                        treble_db: this.cloneForm.gender === 'male' ? 1.0 : 3.0,
+                    };
+                    try {
+                        const arrayBuf = await blob.arrayBuffer();
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return fallback;
+                        const tmpCtx = new AudioCtx();
+                        const audioBuf = await tmpCtx.decodeAudioData(arrayBuf.slice(0));
+                        const channel = audioBuf.getChannelData(0);
+                        const sr = audioBuf.sampleRate;
+
+                        // Estimate F0 pitch across voiced windows using autocorrelation
+                        const winSize = 2048;
+                        const minLag = Math.floor(sr / 340);
+                        const maxLag = Math.floor(sr / 75);
+                        const pitches = [];
+
+                        for (let offset = 0; offset + winSize < channel.length && pitches.length < 24; offset += Math.floor(sr * 0.18)) {
+                            let rms = 0;
+                            for (let i = 0; i < winSize; i++) rms += channel[offset + i] * channel[offset + i];
+                            rms = Math.sqrt(rms / winSize);
+                            if (rms < 0.02) continue;
+
+                            let bestLag = -1;
+                            let bestCorr = 0;
+                            for (let lag = minLag; lag <= maxLag; lag++) {
+                                let corr = 0;
+                                for (let i = 0; i < winSize - lag; i += 2) {
+                                    corr += channel[offset + i] * channel[offset + i + lag];
+                                }
+                                if (corr > bestCorr) {
+                                    bestCorr = corr;
+                                    bestLag = lag;
+                                }
+                            }
+                            if (bestLag > 0) {
+                                pitches.push(sr / bestLag);
+                            }
+                        }
+
+                        // Compute simple spectral warmth (zero-crossing rate proxy for brightness vs bass)
+                        let zcr = 0;
+                        const sampleLen = Math.min(channel.length, sr * 4);
+                        for (let i = 1; i < sampleLen; i++) {
+                            if ((channel[i] >= 0 && channel[i - 1] < 0) || (channel[i] < 0 && channel[i - 1] >= 0)) zcr++;
+                        }
+                        const zcrRate = zcr / Math.max(1, sampleLen / sr);
+
+                        try { await tmpCtx.close(); } catch (e) {}
+
+                        pitches.sort((a, b) => a - b);
+                        const medianPitch = pitches.length
+                            ? Math.round(pitches[Math.floor(pitches.length / 2)])
+                            : fallback.detected_pitch_hz;
+
+                        const detectedGender = medianPitch < 165 ? 'male' : 'female';
+                        this.cloneForm.gender = detectedGender;
+
+                        const bassDb = Number(Math.max(-4, Math.min(10, (190 - medianPitch) * 0.08 + 2.5)).toFixed(1));
+                        const trebleDb = Number(Math.max(-3, Math.min(7, (zcrRate - 1200) * 0.002 + 2.0)).toFixed(1));
+                        const midDb = Number(Math.max(-2, Math.min(5, 2.0)).toFixed(1));
+
+                        return {
+                            detected_pitch_hz: Math.max(75, Math.min(340, medianPitch)),
+                            bass_db: bassDb,
+                            mid_db: midDb,
+                            treble_db: trebleDb,
+                        };
+                    } catch (e) {
+                        return fallback;
+                    }
+                },
+
+                blobToDataUrl(blob) {
+                    return new Promise((resolve, reject) => {
+                        const r = new FileReader();
+                        r.onload = () => resolve(r.result);
+                        r.onerror = reject;
+                        r.readAsDataURL(blob);
+                    });
+                },
+
+                async handleCloneFileUpload(event) {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 5 * 1024 * 1024) {
+                        this.cloneStatusText = '✗ Ukuran file sampel maksimal 5 MB (durasi ideal 5–30 detik).';
+                        return;
+                    }
+                    this.cloneStatusText = '⏳ Menganalisis frekuensi & karakter vokal sampel suara...';
+                    if (!this.cloneForm.name.trim()) {
+                        this.cloneForm.name = file.name.replace(/\.[^/.]+$/, '').slice(0, 40);
+                    }
+                    const metrics = await this.analyzeAudioSampleBlob(file);
+                    const dataUrl = await this.blobToDataUrl(file);
+                    this.cloneForm.audioData = dataUrl;
+                    this.cloneForm.detected_pitch_hz = metrics.detected_pitch_hz;
+                    this.cloneForm.bass_db = metrics.bass_db;
+                    this.cloneForm.mid_db = metrics.mid_db;
+                    this.cloneForm.treble_db = metrics.treble_db;
+                    this.cloneStatusText = `✓ Sampel siap (${file.name}) • Pitch Terdeteksi: ${metrics.detected_pitch_hz} Hz (${this.cloneForm.gender === 'male' ? 'Laki-laki' : 'Perempuan'}) • Bass ${metrics.bass_db}dB / Treble ${metrics.treble_db}dB`;
+                },
+
+                async toggleMicRecording() {
+                    if (this.isRecordingClone) {
+                        if (this._micRecorder && this._micRecorder.state !== 'inactive') {
+                            this._micRecorder.stop();
+                        }
+                        if (this._micTimer) {
+                            clearInterval(this._micTimer);
+                            this._micTimer = null;
+                        }
+                        this.isRecordingClone = false;
+                        return;
+                    }
+
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        this.cloneStatusText = '✗ Browser tidak mendukung perekaman mikrofon (pastikan akses HTTPS).';
+                        return;
+                    }
+
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        this._micStream = stream;
+                        this._micChunks = [];
+                        const recorder = new MediaRecorder(stream);
+                        this._micRecorder = recorder;
+
+                        recorder.ondataavailable = (ev) => {
+                            if (ev.data && ev.data.size > 0) this._micChunks.push(ev.data);
+                        };
+                        recorder.onstop = async () => {
+                            stream.getTracks().forEach((tr) => tr.stop());
+                            const blob = new Blob(this._micChunks, { type: recorder.mimeType || 'audio/webm' });
+                            this.cloneStatusText = '⏳ Menganalisis rekaman mikrofon...';
+                            const metrics = await this.analyzeAudioSampleBlob(blob);
+                            const dataUrl = await this.blobToDataUrl(blob);
+                            this.cloneForm.audioData = dataUrl;
+                            this.cloneForm.detected_pitch_hz = metrics.detected_pitch_hz;
+                            this.cloneForm.bass_db = metrics.bass_db;
+                            this.cloneForm.mid_db = metrics.mid_db;
+                            this.cloneForm.treble_db = metrics.treble_db;
+                            if (!this.cloneForm.name.trim()) {
+                                this.cloneForm.name = 'Suara Rekaman ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                            }
+                            this.cloneStatusText = `✓ Rekaman ${this.recordSeconds} detik teranalisis • Pitch: ${metrics.detected_pitch_hz} Hz (${this.cloneForm.gender === 'male' ? 'Laki-laki' : 'Perempuan'})`;
+                        };
+
+                        this.recordSeconds = 0;
+                        this.isRecordingClone = true;
+                        this.cloneStatusText = '🎙 Sedang merekam suara sampel... Bacakan 1–2 kalimat dengan jelas lalu klik Stop Rekam.';
+                        recorder.start(250);
+                        this._micTimer = setInterval(() => {
+                            this.recordSeconds++;
+                            if (this.recordSeconds >= 20) {
+                                this.toggleMicRecording();
+                            }
+                        }, 1000);
+                    } catch (e) {
+                        this.cloneStatusText = '✗ Izin mikrofon ditolak browser. Gunakan tombol Unggah Sampel Audio sebagai alternatif.';
+                    }
+                },
+
+                async saveClonedVoiceProfile() {
+                    if (!this.cloneForm.audioData) {
+                        this.cloneStatusText = '✗ Unggah file sampel suara atau rekam lewat mikrofon terlebih dahulu.';
+                        return;
+                    }
+                    const name = (this.cloneForm.name || '').trim() || 'Suara Kloning NusaTV';
+                    this.cloneSaving = true;
+                    this.cloneStatusText = '⏳ Menyimpan profil cloning suara ke Ruang Produksi...';
+
+                    try {
+                        const res = await fetch(this.voiceCloneStoreUrl, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': this.csrfToken,
+                            },
+                            body: JSON.stringify({
+                                name: name,
+                                gender: this.cloneForm.gender,
+                                role: this.cloneForm.role,
+                                audio_data: this.cloneForm.audioData,
+                                detected_pitch_hz: this.cloneForm.detected_pitch_hz,
+                                bass_db: this.cloneForm.bass_db,
+                                mid_db: this.cloneForm.mid_db,
+                                treble_db: this.cloneForm.treble_db,
+                            }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok || !data.ok) {
+                            this.cloneSaving = false;
+                            this.cloneStatusText = '✗ ' + (data.message || 'Gagal menyimpan profil cloning suara.');
+                            return;
+                        }
+
+                        if (Array.isArray(data.catalog)) {
+                            this.voiceCatalog = data.catalog;
+                        }
+                        this.selectedVoiceId = data.voice.id;
+                        this.voiceFilter = 'all';
+                        this.cloneSaving = false;
+                        this.cloneForm.name = '';
+                        this.cloneForm.audioData = null;
+                        this.cloneStatusText = `✓ Profil cloning "${data.voice.name}" berhasil disimpan & aktif! Memutar tes suara...`;
+                        this.auditionVoice(data.voice);
+                    } catch (e) {
+                        this.cloneSaving = false;
+                        this.cloneStatusText = '✗ Gagal menyimpan profil cloning suara. Refresh halaman lalu coba lagi.';
+                    }
+                },
+
+                async deleteClonedVoice(voiceId) {
+                    if (!confirm('Hapus profil cloning suara ini?')) return;
+                    try {
+                        const res = await fetch(`${this.voiceCloneDeleteBase}/${encodeURIComponent(voiceId)}`, {
+                            method: 'DELETE',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': this.csrfToken,
+                            },
+                        });
+                        const data = await res.json();
+                        if (data.ok && Array.isArray(data.catalog)) {
+                            this.voiceCatalog = data.catalog;
+                            if (this.selectedVoiceId === voiceId) {
+                                this.selectedVoiceId = 'anchor_female_nadya';
+                            }
+                        }
+                    } catch (e) {}
                 },
 
                 async auditionVoice(voice) {
@@ -1931,7 +2323,7 @@
                         if (ctx && this._masterGain) {
                             try {
                                 const src = ctx.createMediaElementSource(audio);
-                                this.applyFallbackVocalShaping(audio, ctx, src, voice, engine === 'google-fallback');
+                                this.applyFallbackVocalShaping(audio, ctx, src, voice, engine === 'google-fallback', engine);
                             } catch (e) {}
                         }
                         audio.onended = () => {
@@ -1993,7 +2385,7 @@
                         if (ctx && this._masterGain) {
                             try {
                                 const src = ctx.createMediaElementSource(audio);
-                                const vAnalyser = this.applyFallbackVocalShaping(audio, ctx, src, voice, isFallback);
+                                const vAnalyser = this.applyFallbackVocalShaping(audio, ctx, src, voice, isFallback, engine);
                                 this._voiceSource = src;
                                 this._voiceAnalyser = vAnalyser;
                                 this._voiceTimeData = new Uint8Array(vAnalyser.fftSize);
@@ -3483,6 +3875,7 @@
         .nusa-pr-shell [class*="bg-[#121826]"] { background-color: #121826 !important; }
         .nusa-pr-shell [class*="bg-[#0c1018]"] { background-color: #0c1018 !important; }
         .nusa-pr-shell [class*="bg-[#090c12]"] { background-color: #090c12 !important; }
+        .nusa-pr-shell [class*="bg-[#12101f]"] { background-color: #12101f !important; }
         .nusa-pr-shell [class*="text-[#0b0d12]"] { color: #0b0d12 !important; }
         @media (min-width: 640px) {
             .nusa-pr-main { padding: 1.5rem; }

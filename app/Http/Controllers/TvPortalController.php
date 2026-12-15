@@ -502,16 +502,61 @@ class TvPortalController extends Controller
         $voice = $result['voice'];
 
         return response($result['audio'], 200, [
-            'Content-Type' => 'audio/mpeg',
+            'Content-Type' => $result['content_type'] ?? 'audio/mpeg',
             'Content-Length' => (string) strlen($result['audio']),
-            'Cache-Control' => 'public, max-age=3600',
+            'Cache-Control' => ! empty($voice['is_cloned']) ? 'no-cache' : 'public, max-age=3600',
             'Accept-Ranges' => 'bytes',
             'X-TTS-Engine' => $result['engine'],
             'X-TTS-Voice-Id' => $voice['id'],
             'X-TTS-Voice-Gender' => $voice['gender'],
-            'X-TTS-Fallback-Rate' => (string) $voice['fallback_rate'],
-            'X-TTS-Fallback-Pitch' => (string) $voice['fallback_pitch'],
+            'X-TTS-Dsp-Profile' => (string) ($voice['dsp_profile'] ?? 'anchor_warm'),
+            'X-TTS-Fallback-Rate' => (string) ($voice['fallback_rate'] ?? 1.0),
+            'X-TTS-Fallback-Pitch' => (string) ($voice['fallback_pitch'] ?? 1.0),
         ]);
+    }
+
+    public function productionVoiceCloneStore(Request $request): JsonResponse
+    {
+        if (! session('production_room_unlocked', false)) {
+            return response()->json(['ok' => false, 'message' => 'Akses ditolak. Silakan login ke Ruang Produksi.'], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:48',
+            'gender' => 'required|in:male,female',
+            'role' => 'required|in:news_anchor,dubbing',
+            'audio_data' => 'required|string|max:8000000',
+            'detected_pitch_hz' => 'nullable|integer|min:75|max:340',
+            'bass_db' => 'nullable|numeric|min:-8|max:12',
+            'mid_db' => 'nullable|numeric|min:-8|max:12',
+            'treble_db' => 'nullable|numeric|min:-8|max:12',
+        ]);
+
+        $entry = $this->voiceTts->saveClonedVoice($validated, (string) $request->getHost());
+
+        return response()->json([
+            'ok' => true,
+            'voice' => $entry,
+            'catalog' => array_values(IndonesianVoiceTtsService::voiceCatalog()),
+        ], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    public function productionVoiceCloneDestroy(Request $request, string $voiceId): JsonResponse
+    {
+        if (! session('production_room_unlocked', false)) {
+            return response()->json(['ok' => false, 'message' => 'Akses ditolak.'], 403);
+        }
+
+        if (! str_starts_with($voiceId, 'clone_')) {
+            return response()->json(['ok' => false, 'message' => 'Suara bawaan tidak dapat dihapus.'], 422);
+        }
+
+        $deleted = $this->voiceTts->deleteClonedVoice($voiceId);
+
+        return response()->json([
+            'ok' => $deleted,
+            'catalog' => array_values(IndonesianVoiceTtsService::voiceCatalog()),
+        ], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function productionAiGenerate(Request $request): JsonResponse
