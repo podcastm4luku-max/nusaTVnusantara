@@ -35,12 +35,18 @@ class BroadcastSettingsPage extends Page implements HasForms
             'live_stream_url', 'live_stream_source_label', 'live_stream_key', 'live_hls_url', 'nginx_rtmp_endpoint',
             'vps_srt_host', 'vps_srt_port', 'vps_srt_latency_ms', 'vps_srt_passphrase',
             'studio_address', 'redaksi_email', 'redaksi_phone', 'redaksi_whatsapp',
-            'production_room_password',
+            'production_room_password', 'fal_api_key', 'fal_presenter_model', 'fal_video_model',
         ];
 
         $values = [];
         foreach ($keys as $key) {
-            $default = $key === 'production_room_password' ? 'produksi2026' : '';
+            $default = match ($key) {
+                'production_room_password' => 'produksi2026',
+                'fal_api_key' => (string) config('services.fal.key', ''),
+                'fal_presenter_model' => (string) config('services.fal.presenter_model', 'fal-ai/kling-video/v1/standard/ai-avatar'),
+                'fal_video_model' => (string) config('services.fal.video_model', 'fal-ai/kling-video/v1.6/standard/image-to-video'),
+                default => '',
+            };
             $values[$key] = BroadcastSetting::getValue($key, $default);
         }
 
@@ -121,8 +127,8 @@ class BroadcastSettingsPage extends Page implements HasForms
                             ->label('WhatsApp Interaktif Siaran'),
                     ]),
 
-                Forms\Components\Section::make('Keamanan Akses Ruang Produksi')
-                    ->columns(1)
+                Forms\Components\Section::make('Keamanan & Integrasi API Video AI (Ruang Produksi)')
+                    ->columns(2)
                     ->schema([
                         Forms\Components\TextInput::make('production_room_password')
                             ->label('Password Login Menu Ruang Produksi')
@@ -130,6 +136,19 @@ class BroadcastSettingsPage extends Page implements HasForms
                             ->revealable()
                             ->required()
                             ->helperText('Password ini diminta setiap kali pengunjung membuka menu Ruang Produksi pada navbar utama.'),
+                        Forms\Components\TextInput::make('fal_api_key')
+                            ->label('API Key fal.ai (FAL_KEY)')
+                            ->password()
+                            ->revealable()
+                            ->helperText('Bisa diisi di sini atau lewat Terminal cPanel: php artisan nusatv:video-ai --key="KEY_ANDA" --test'),
+                        Forms\Components\TextInput::make('fal_presenter_model')
+                            ->label('Model Presenter Lip-Sync (fal.ai)')
+                            ->placeholder('fal-ai/kling-video/v1/standard/ai-avatar')
+                            ->helperText('Contoh: fal-ai/kling-video/v1/standard/ai-avatar atau fal-ai/bytedance/omnihuman'),
+                        Forms\Components\TextInput::make('fal_video_model')
+                            ->label('Model Foto ke Video Sinematik (fal.ai)')
+                            ->placeholder('fal-ai/kling-video/v1.6/standard/image-to-video')
+                            ->helperText('Contoh: fal-ai/kling-video/v1.6/standard/image-to-video atau fal-ai/kling-video/v3/standard/image-to-video'),
                     ]),
             ])
             ->statePath('data');

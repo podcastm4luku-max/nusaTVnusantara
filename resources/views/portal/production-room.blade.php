@@ -579,6 +579,13 @@
                                                 <span x-text="narrationEnabled ? ('🔊 ' + audioStatus) : '🔇 Bisu'"></span>
                                             </button>
 
+                                            <button type="button" @click="renderCloudAiVideo()" :disabled="cloudAiRendering"
+                                                class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold disabled:opacity-60 transition"
+                                                :class="falConfigured ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30' : 'border-purple-400/35 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25'"
+                                                title="Render Video AI HD Fotorealistik via API fal.ai">
+                                                <span x-text="cloudAiRendering ? '⏳ Render AI...' : '⚡ Render AI HD'"></span>
+                                            </button>
+
                                             <button type="button" @click="exportVideoWebm()" :disabled="isExportingVideo"
                                                 class="inline-flex items-center gap-1 rounded-lg border border-sky-400/35 bg-sky-500/15 px-2.5 py-1.5 text-[10px] font-bold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50 transition"
                                                 title="Rekam & Unduh Video WebM">
@@ -615,11 +622,23 @@
                                                     class="rounded-md border px-2 py-0.5 font-bold transition"
                                                     :class="calibratingFace ? 'border-amber-400 bg-amber-500/25 text-amber-200' : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'"
                                                     x-text="calibratingFace ? 'Batal Kalibrasi' : '📍 Atur Mulut'"></button>
+                                                <a x-show="cloudVideoUrl" x-cloak :href="cloudVideoUrl" target="_blank" rel="noopener" download
+                                                    class="rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-0.5 font-bold text-sky-200 hover:bg-sky-500/25 transition">
+                                                    ⬇ Unduh MP4 HD
+                                                </a>
                                                 <button type="button" x-show="recordedVideoUrl" x-cloak
                                                     @click="showNativeVideo = !showNativeVideo"
                                                     class="rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-200 hover:bg-emerald-500/25 transition"
-                                                    x-text="showNativeVideo ? 'Mode Live Canvas' : 'Putar File Video (.webm)'"></button>
+                                                    x-text="showNativeVideo ? 'Mode Live Canvas' : 'Putar Video Hasil'"></button>
                                             </div>
+                                        </div>
+
+                                        {{-- Cloud Video AI Status / Progress Banner --}}
+                                        <div x-show="cloudAiMessage" x-cloak
+                                            class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+                                            :class="cloudAiError ? 'border-rose-400/35 bg-rose-500/10 text-rose-200' : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200'">
+                                            <span x-text="cloudAiMessage"></span>
+                                            <button type="button" @click="cloudAiMessage = ''" class="text-xs opacity-75 hover:opacity-100">&times;</button>
                                         </div>
                                     </div>
                                 </div>
@@ -803,6 +822,15 @@
                 narrationEnabled: true,
                 audioStatus: 'Suara Aktif',
                 ttsUrlBase: @json(route('production.tts', [], false)),
+                aiGenerateUrl: @json(route('production.ai.generate', [], false)),
+                aiStatusUrl: @json(route('production.ai.status', [], false)),
+                csrfToken: @json(csrf_token()),
+                falConfigured: @json((bool) ($falConfigured ?? false)),
+                cloudAiRendering: false,
+                cloudAiMessage: '',
+                cloudAiError: false,
+                cloudVideoUrl: null,
+                _cloudPollTimer: null,
                 isExportingVideo: false,
                 exportProgress: 0,
                 recordedVideoUrl: null,
@@ -1338,13 +1366,136 @@
                 closeResult() {
                     this.stopVideoLoop();
                     this.stopAllAudio();
+                    this.stopCloudPoll();
                     this.cleanupSourceVideo();
-                    if (this.recordedVideoUrl) {
+                    if (this.recordedVideoUrl && this.recordedVideoUrl.startsWith('blob:')) {
                         try { URL.revokeObjectURL(this.recordedVideoUrl); } catch (e) {}
-                        this.recordedVideoUrl = null;
                     }
+                    this.recordedVideoUrl = null;
+                    this.cloudVideoUrl = null;
+                    this.cloudAiMessage = '';
+                    this.cloudAiError = false;
                     this.showNativeVideo = false;
                     this.activeResult = null;
+                },
+
+                stopCloudPoll() {
+                    if (this._cloudPollTimer) {
+                        clearInterval(this._cloudPollTimer);
+                        this._cloudPollTimer = null;
+                    }
+                    this.cloudAiRendering = false;
+                },
+
+                async renderCloudAiVideo() {
+                    if (!this.activeResult || this.cloudAiRendering) return;
+
+                    this.stopCloudPoll();
+                    this.cloudAiError = false;
+                    this.cloudAiRendering = true;
+                    this.cloudAiMessage = 'Mengirim foto & naskah ke API Video AI (fal.ai)...';
+
+                    const payload = this.activeResult.precisionPayload;
+                    const body = {
+                        prompt: this.activeResult.prompt || 'Animasikan foto sumber secara natural dengan akurasi jurnalistik tinggi.',
+                        image_source: this.activeResult.thumb || '/images/tv/studio-hero.jpg',
+                        animation_mode: this.resolvedAnimationMode(),
+                        aspect_ratio: payload?.output?.aspect_ratio || '16:9',
+                        duration: payload?.output?.duration || '5d',
+                        camera_movement: payload?.precision?.camera_movement || 'Handheld Liputan',
+                        focal_region: payload?.precision?.focal_region || 'Subjek Utama',
+                    };
+
+                    try {
+                        const res = await fetch(this.aiGenerateUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': this.csrfToken,
+                            },
+                            body: JSON.stringify(body),
+                        });
+                        const data = await res.json();
+
+                        if (!data.ok) {
+                            this.cloudAiRendering = false;
+                            this.cloudAiError = true;
+                            this.cloudAiMessage = data.message || 'Gagal memulai render Video AI.';
+                            return;
+                        }
+
+                        if (!data.status_url || !data.response_url) {
+                            this.cloudAiRendering = false;
+                            this.cloudAiError = true;
+                            this.cloudAiMessage = 'Antrean fal.ai tidak mengembalikan URL status.';
+                            return;
+                        }
+
+                        const modeText = data.mode === 'presenter' ? 'Presenter Lip-Sync' : 'Foto ke Video';
+                        this.cloudAiMessage = `⏳ Antrean Video AI (${modeText} • ${data.model}) sedang diproses...`;
+
+                        const statusUrl = data.status_url;
+                        const responseUrl = data.response_url;
+                        let attempts = 0;
+
+                        this._cloudPollTimer = setInterval(async () => {
+                            attempts++;
+                            if (attempts > 90 || !this.activeResult) {
+                                this.stopCloudPoll();
+                                if (this.activeResult) {
+                                    this.cloudAiError = true;
+                                    this.cloudAiMessage = 'Waktu tunggu render Video AI habis. Silakan coba lagi.';
+                                }
+                                return;
+                            }
+
+                            try {
+                                const q = new URLSearchParams({ status_url: statusUrl, response_url: responseUrl });
+                                const pollRes = await fetch(`${this.aiStatusUrl}?${q.toString()}`, {
+                                    headers: { 'Accept': 'application/json' },
+                                });
+                                const pollData = await pollRes.json();
+
+                                if (!pollData.ok || pollData.status === 'FAILED') {
+                                    this.stopCloudPoll();
+                                    this.cloudAiError = true;
+                                    this.cloudAiMessage = pollData.message || 'Render Video AI gagal di server fal.ai.';
+                                    return;
+                                }
+
+                                if (pollData.status === 'COMPLETED' && pollData.video_url) {
+                                    this.stopCloudPoll();
+                                    this.stopAllAudio();
+                                    this.cloudAiError = false;
+                                    this.cloudVideoUrl = pollData.video_url;
+                                    this.recordedVideoUrl = pollData.video_url;
+                                    this.showNativeVideo = true;
+                                    this.cloudAiMessage = '✓ Video AI HD (MP4) selesai dirender dan siap diputar / diunduh!';
+
+                                    this.$nextTick(() => {
+                                        if (this.$refs.recordedVideoEl) {
+                                            this.$refs.recordedVideoEl.muted = false;
+                                            this.$refs.recordedVideoEl.currentTime = 0;
+                                            this.$refs.recordedVideoEl.play().catch(() => {});
+                                        }
+                                    });
+                                } else {
+                                    const pos = pollData.queue_position !== null && pollData.queue_position !== undefined
+                                        ? ` (Antrean #${pollData.queue_position})`
+                                        : '';
+                                    const logTxt = pollData.log ? ` — ${pollData.log}` : '';
+                                    this.cloudAiMessage = `⏳ Merender Video AI HD [${pollData.status}]${pos}${logTxt}`;
+                                }
+                            } catch (err) {
+                                // Keep polling on brief transient network hiccup
+                            }
+                        }, 3500);
+                    } catch (e) {
+                        this.cloudAiRendering = false;
+                        this.cloudAiError = true;
+                        this.cloudAiMessage = 'Gagal terhubung ke server Ruang Produksi. Periksa koneksi Anda.';
+                    }
                 },
 
                 cleanupSourceVideo() {
@@ -1813,11 +1964,15 @@
                 initResultVideoPlayer(session) {
                     this.stopVideoLoop();
                     this.stopAllAudio();
+                    this.stopCloudPoll();
                     this.cleanupSourceVideo();
-                    if (this.recordedVideoUrl) {
+                    if (this.recordedVideoUrl && this.recordedVideoUrl.startsWith('blob:')) {
                         try { URL.revokeObjectURL(this.recordedVideoUrl); } catch (e) {}
-                        this.recordedVideoUrl = null;
                     }
+                    this.recordedVideoUrl = null;
+                    this.cloudVideoUrl = null;
+                    this.cloudAiMessage = '';
+                    this.cloudAiError = false;
                     this.showNativeVideo = false;
                     this.isExportingVideo = false;
                     this.exportProgress = 0;

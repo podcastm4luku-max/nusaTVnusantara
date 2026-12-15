@@ -24,6 +24,8 @@ Route::get('/ruang-produksi', [TvPortalController::class, 'productionRoom'])->na
 Route::post('/ruang-produksi/login', [TvPortalController::class, 'productionLogin'])->middleware('throttle:10,1')->name('production.login');
 Route::post('/ruang-produksi/logout', [TvPortalController::class, 'productionLogout'])->name('production.logout');
 Route::get('/ruang-produksi/tts', [TvPortalController::class, 'productionTts'])->name('production.tts');
+Route::post('/ruang-produksi/ai/generate', [TvPortalController::class, 'productionAiGenerate'])->middleware('throttle:12,1')->name('production.ai.generate');
+Route::get('/ruang-produksi/ai/status', [TvPortalController::class, 'productionAiStatus'])->name('production.ai.status');
 Route::get('/jadwal-siaran', [TvPortalController::class, 'schedule'])->name('schedule');
 
 // Video Tayangan Ulang (VOD)

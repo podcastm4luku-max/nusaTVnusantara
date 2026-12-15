@@ -15,7 +15,9 @@ use App\Models\TeamMember;
 use App\Models\TvProgram;
 use App\Models\Video;
 use App\Services\BroadcastScheduleService;
+use App\Services\FalVideoAiService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -26,7 +28,8 @@ use Illuminate\View\View;
 class TvPortalController extends Controller
 {
     public function __construct(
-        protected BroadcastScheduleService $scheduleService
+        protected BroadcastScheduleService $scheduleService,
+        protected FalVideoAiService $falVideoAi
     ) {}
 
     protected function trackVisit(string $path, string $title): void
@@ -432,6 +435,7 @@ class TvPortalController extends Controller
             'program' => $program,
             'articles' => $articles,
             'videos' => $videos,
+            'falConfigured' => $this->falVideoAi->isConfigured(),
         ]));
     }
 
@@ -474,43 +478,15 @@ class TvPortalController extends Controller
         if (! session('production_room_unlocked', false)) {
             return response('Akses ditolak. Silakan login ke Ruang Produksi.', 403);
         }
-        $rawText = trim((string) $request->query('text', ''));
-        $cleanText = trim((string) preg_replace('/^\/[^\s]+\s*/', '', $rawText));
-        $cleanText = trim((string) preg_replace('/\s+/', ' ', $cleanText));
 
-        if ($cleanText === '') {
+        $rawText = trim((string) $request->query('text', ''));
+        if ($rawText === '') {
             return response('Teks narasi kosong.', 422);
         }
 
-        $cleanText = mb_substr($cleanText, 0, 1400);
-        $chunks = $this->splitTtsChunks($cleanText, 175);
-        $audioBuffer = '';
-
-        foreach ($chunks as $chunk) {
-            try {
-                $res = Http::timeout(8)
-                    ->withHeaders([
-                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-                        'Referer' => 'https://translate.google.com/',
-                    ])
-                    ->get('https://translate.google.com/translate_tts', [
-                        'ie' => 'UTF-8',
-                        'tl' => 'id',
-                        'client' => 'tw-ob',
-                        'ttsspeed' => '1',
-                        'q' => $chunk,
-                    ]);
-
-                if ($res->successful() && strlen($res->body()) > 128) {
-                    $audioBuffer .= $res->body();
-                }
-            } catch (\Throwable) {
-                return response('Layanan TTS tidak tersedia saat ini.', 503);
-            }
-        }
-
-        if ($audioBuffer === '') {
-            return response('Gagal menghasilkan audio narasi.', 503);
+        $audioBuffer = $this->falVideoAi->synthesizeIndonesianTtsMp3($rawText);
+        if (! $audioBuffer) {
+            return response('Layanan TTS tidak tersedia saat ini.', 503);
         }
 
         return response($audioBuffer, 200, [
@@ -519,6 +495,41 @@ class TvPortalController extends Controller
             'Cache-Control' => 'public, max-age=3600',
             'Accept-Ranges' => 'bytes',
         ]);
+    }
+
+    public function productionAiGenerate(Request $request): JsonResponse
+    {
+        if (! session('production_room_unlocked', false)) {
+            return response()->json(['ok' => false, 'message' => 'Akses ditolak. Silakan login ke Ruang Produksi.'], 403);
+        }
+
+        $validated = $request->validate([
+            'prompt' => 'required|string|max:1500',
+            'image_source' => 'nullable|string|max:6000000',
+            'animation_mode' => 'nullable|string|in:auto,presenter,field,cinematic,video',
+            'aspect_ratio' => 'nullable|string|in:16:9,9:16,1:1,4:5',
+            'duration' => 'nullable|string|max:10',
+            'camera_movement' => 'nullable|string|max:80',
+            'focal_region' => 'nullable|string|max:80',
+        ]);
+
+        $result = $this->falVideoAi->submitJob($validated, (string) $request->getHost());
+
+        return response()->json($result, $result['ok'] ? 200 : ($result['configured'] ? 502 : 200));
+    }
+
+    public function productionAiStatus(Request $request): JsonResponse
+    {
+        if (! session('production_room_unlocked', false)) {
+            return response()->json(['ok' => false, 'status' => 'FAILED', 'message' => 'Akses ditolak.'], 403);
+        }
+
+        $statusUrl = (string) $request->query('status_url', '');
+        $responseUrl = (string) $request->query('response_url', '');
+
+        $result = $this->falVideoAi->pollJob($statusUrl, $responseUrl);
+
+        return response()->json($result, $result['ok'] ? 200 : 502);
     }
 
     protected function splitTtsChunks(string $text, int $maxLength = 175): array
