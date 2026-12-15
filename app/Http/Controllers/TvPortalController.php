@@ -515,7 +515,7 @@ class TvPortalController extends Controller
 
         $result = $this->falVideoAi->submitJob($validated, (string) $request->getHost());
 
-        return response()->json($result, $result['ok'] ? 200 : ($result['configured'] ? 502 : 200));
+        return response()->json($result, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function productionAiStatus(Request $request): JsonResponse
@@ -529,7 +529,7 @@ class TvPortalController extends Controller
 
         $result = $this->falVideoAi->pollJob($statusUrl, $responseUrl);
 
-        return response()->json($result, $result['ok'] ? 200 : 502);
+        return response()->json($result, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     protected function splitTtsChunks(string $text, int $maxLength = 175): array

@@ -143,6 +143,16 @@ class FalVideoAiService
         return $chunks ?: [mb_substr($text, 0, $maxLength)];
     }
 
+    protected function publicBaseUrl(string $appHost): string
+    {
+        $isLocal = str_contains($appHost, '127.0.0.1') || str_contains($appHost, 'localhost');
+        if ($isLocal) {
+            return rtrim(url('/'), '/');
+        }
+
+        return 'https://' . trim($appHost, '/');
+    }
+
     /**
      * Prepare image URL (or base64 data URI when running on localhost) for fal.ai.
      */
@@ -168,7 +178,7 @@ class FalVideoAiService
                     $filename = 'img-' . Str::random(16) . '.' . $ext;
                     file_put_contents($dir . DIRECTORY_SEPARATOR . $filename, $bytes);
 
-                    return rtrim(url('/'), '/') . '/media-ai/' . $filename;
+                    return $this->publicBaseUrl($appHost) . '/media-ai/' . $filename;
                 }
             }
 
@@ -186,7 +196,7 @@ class FalVideoAiService
                 }
             }
 
-            return rtrim(url('/'), '/') . $imageSource;
+            return $this->publicBaseUrl($appHost) . $imageSource;
         }
 
         return $imageSource;
@@ -215,7 +225,7 @@ class FalVideoAiService
         $filename = 'tts-' . Str::random(16) . '.mp3';
         file_put_contents($dir . DIRECTORY_SEPARATOR . $filename, $mp3);
 
-        return rtrim(url('/'), '/') . '/media-ai/' . $filename;
+        return $this->publicBaseUrl($appHost) . '/media-ai/' . $filename;
     }
 
     protected function cleanupOldMediaFiles(string $dir): void
