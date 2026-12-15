@@ -86,4 +86,9 @@
             </div>
         </div>
     </section>
+
+    <style>
+        [class*="bg-[#0b0d12]"] { background-color: rgba(11, 13, 18, 0.96) !important; }
+        [class*="bg-[#151820]"] { background-color: #151820 !important; }
+    </style>
 @endsection

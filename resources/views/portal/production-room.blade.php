@@ -7,10 +7,10 @@
     <section class="py-6 sm:py-8">
         <div class="mx-auto max-w-7xl px-4">
             <div x-data="nusaProductionRoom()" x-init="init()"
-                class="overflow-hidden rounded-3xl border border-blue-300/20 bg-[#0b0d12] text-slate-100 shadow-2xl shadow-blue-950/60">
+                class="nusa-pr-shell overflow-hidden rounded-3xl border border-blue-300/20 bg-[#0b0d12] text-slate-100 shadow-2xl shadow-blue-950/60">
 
                 {{-- Top Studio Strip --}}
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#10131a] px-4 py-3 sm:px-6">
+                <div class="nusa-pr-topbar flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#10131a] px-4 py-3 sm:px-6">
                     <div class="flex items-center gap-3">
                         <button type="button" @click="sidebarOpen = !sidebarOpen"
                             class="inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 p-2 text-slate-200 hover:bg-white/10 lg:hidden"
@@ -51,10 +51,10 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12">
+                <div class="nusa-pr-layout">
                     {{-- Left Sidebar Menu (Ruang Produksi NusaTV Detik Ambon) --}}
-                    <aside :class="sidebarOpen ? 'block' : 'hidden lg:block'"
-                        class="border-b border-white/10 bg-[#111319] p-3 lg:col-span-3 lg:border-b-0 lg:border-r xl:col-span-2">
+                    <aside :class="sidebarOpen ? 'nusa-pr-sidebar-open' : ''"
+                        class="nusa-pr-sidebar border-b border-white/10 bg-[#111319] p-3">
 
                         {{-- Workspace Selector --}}
                         <div class="mb-3 flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-2.5 py-2">
@@ -146,10 +146,10 @@
                     </aside>
 
                     {{-- Main Studio Workspace Area --}}
-                    <div class="bg-[radial-gradient(circle_at_top,_rgba(37,99,235,0.16),_transparent_45%),#0b0d12] p-4 sm:p-6 lg:col-span-9 xl:col-span-10">
+                    <div class="nusa-pr-main bg-[radial-gradient(circle_at_top,_rgba(37,99,235,0.16),_transparent_45%),#0b0d12] p-4 sm:p-6">
 
                         {{-- Center Headline & Mode Pills --}}
-                        <div class="mx-auto max-w-4xl text-center">
+                        <div class="nusa-pr-center mx-auto max-w-4xl text-center">
                             <div class="inline-flex items-center gap-2 rounded-full border border-blue-400/25 bg-blue-500/10 px-3 py-1 text-[11px] font-bold tracking-wider text-blue-200 uppercase">
                                 Ruang Produksi NusaTV Detik Ambon
                             </div>
@@ -158,7 +158,7 @@
                             </h1>
 
                             {{-- Mode Switcher Pill Bar --}}
-                            <div class="mt-4 inline-flex flex-wrap items-center justify-center gap-1 rounded-full border border-white/10 bg-[#151922] p-1">
+                            <div class="nusa-pr-modebar mt-4 inline-flex flex-wrap items-center justify-center gap-1 rounded-full border border-white/10 bg-[#151922] p-1">
                                 <template x-for="mode in workspaceModes" :key="mode.id">
                                     <button type="button" @click="selectMode(mode.id)"
                                         class="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition"
@@ -171,7 +171,7 @@
                         </div>
 
                         {{-- Prompt & AI Composer Box --}}
-                        <div class="mx-auto mt-5 max-w-4xl rounded-2xl border border-white/10 bg-[#151820] shadow-xl">
+                        <div class="nusa-pr-composer mx-auto mt-5 max-w-4xl rounded-2xl border border-white/10 bg-[#151820] shadow-xl">
                             {{-- Generator Category Tabs --}}
                             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 sm:px-4">
                                 <div class="flex flex-wrap items-center gap-1">
@@ -495,8 +495,8 @@
                             </div>
 
                             {{-- Playable Generated Video Player (Works for ALL tabs: Agen AI, Video AI, etc.) --}}
-                            <div class="mt-4 grid grid-cols-1 gap-4" :class="activeResult?.precisionPayload ? 'lg:grid-cols-12' : ''">
-                                <div :class="activeResult?.precisionPayload ? 'lg:col-span-7' : 'w-full'">
+                            <div class="mt-4" :class="activeResult?.precisionPayload ? 'nusa-pr-result-split' : ''">
+                                <div class="min-w-0">
                                     {{-- Video Stage --}}
                                     <div x-ref="playerFrame"
                                         class="relative mx-auto overflow-hidden rounded-xl border border-white/15 bg-black shadow-2xl"
@@ -626,7 +626,7 @@
 
                                 {{-- Live Precision JSON Spec Box (shown when Video AI precision payload exists) --}}
                                 <template x-if="activeResult?.precisionPayload">
-                                    <div class="flex flex-col rounded-xl border border-white/10 bg-[#090c12] p-3 lg:col-span-5">
+                                    <div class="flex min-w-0 flex-col rounded-xl border border-white/10 bg-[#090c12] p-3">
                                         <div class="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
                                             <span class="font-mono text-[10px] font-bold text-blue-300 uppercase">Payload Presisi Video AI</span>
                                             <span class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-300">TERVERIFIKASI</span>
@@ -649,9 +649,9 @@
                         </div>
 
                         {{-- Featured Banner + Studio Feature Cards Row --}}
-                        <div class="mt-7 grid grid-cols-1 gap-4 xl:grid-cols-12">
+                        <div class="nusa-pr-featured-row mt-7">
                             {{-- Promo / Hero Feature Card (Left) --}}
-                            <div class="relative overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-br from-[#0f2f7d] via-[#1d4ed8] to-[#be123c] p-5 xl:col-span-4">
+                            <div class="relative overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-br from-[#0f2f7d] via-[#1d4ed8] to-[#be123c] p-5">
                                 <img :src="featuredSlides[slideIndex].image" :alt="featuredSlides[slideIndex].title"
                                     class="absolute inset-0 h-full w-full object-cover opacity-35 mix-blend-luminosity">
                                 <div class="relative z-10 flex h-full min-h-[170px] flex-col justify-between">
@@ -678,10 +678,10 @@
                             </div>
 
                             {{-- 6+ Studio Tool Cards Grid (Right) --}}
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:col-span-8">
+                            <div class="nusa-pr-studio-grid">
                                 <template x-for="card in studioCards" :key="card.id">
                                     <button type="button" @click="activateStudioCard(card)"
-                                        class="group flex items-center gap-3 overflow-hidden rounded-2xl border border-white/10 bg-[#151820] p-2.5 text-left transition hover:border-blue-400/50 hover:bg-[#1a1f2b]">
+                                        class="nusa-pr-studio-card group flex items-center gap-3 overflow-hidden rounded-2xl border border-white/10 bg-[#151820] p-2.5 text-left transition hover:border-blue-400/50 hover:bg-[#1a1f2b]">
                                         <div class="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-black">
                                             <img :src="card.image" :alt="card.title"
                                                 class="h-full w-full object-cover transition duration-300 group-hover:scale-105">
@@ -710,10 +710,10 @@
                                 <span class="text-[11px] font-semibold text-blue-300">Klik template untuk mengisi prompt otomatis</span>
                             </div>
 
-                            <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                            <div class="nusa-pr-tpl-grid mt-4">
                                 <template x-for="tpl in popularTemplates" :key="tpl.id">
                                     <button type="button" @click="applyPrompt(tpl.prompt, tpl.tab)"
-                                        class="group relative overflow-hidden rounded-2xl border border-white/10 bg-[#151820] text-left transition hover:-translate-y-0.5 hover:border-rose-400/50">
+                                        class="nusa-pr-tpl-card group relative overflow-hidden rounded-2xl border border-white/10 bg-[#151820] text-left transition hover:-translate-y-0.5 hover:border-rose-400/50">
                                         <div class="aspect-[4/5] overflow-hidden bg-black">
                                             <img :src="tpl.image" :alt="tpl.title"
                                                 class="h-full w-full object-cover transition duration-500 group-hover:scale-105">
@@ -2757,6 +2757,149 @@
     </script>
 
     <style>
+        /* Self-contained Ruang Produksi layout & dark theme (immune to stale hosting CSS cache) */
+        .nusa-pr-shell {
+            background-color: #0b0d12 !important;
+            color: #f1f5f9;
+            border-radius: 1.5rem;
+            border: 1px solid rgba(147, 197, 253, 0.22);
+            overflow: hidden;
+        }
+        .nusa-pr-topbar {
+            background-color: #10131a !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.75rem 1.25rem;
+        }
+        .nusa-pr-layout {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+        }
+        .nusa-pr-sidebar {
+            display: none;
+            background-color: #111319 !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 0.75rem;
+        }
+        .nusa-pr-sidebar.nusa-pr-sidebar-open {
+            display: block;
+        }
+        .nusa-pr-main {
+            flex: 1 1 0%;
+            min-width: 0;
+            width: 100%;
+            background: radial-gradient(circle at top, rgba(37, 99, 235, 0.16), transparent 45%), #0b0d12 !important;
+            padding: 1.25rem;
+        }
+        .nusa-pr-center {
+            max-width: 56rem;
+            margin-left: auto;
+            margin-right: auto;
+            text-align: center;
+        }
+        .nusa-pr-modebar {
+            background-color: #151922 !important;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: inline-flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 0.25rem;
+            border-radius: 9999px;
+            padding: 0.25rem;
+        }
+        .nusa-pr-composer {
+            max-width: 56rem;
+            margin-left: auto;
+            margin-right: auto;
+            background-color: #151820 !important;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1rem;
+        }
+        .nusa-pr-result-split {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 1rem;
+        }
+        .nusa-pr-featured-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 1rem;
+        }
+        .nusa-pr-studio-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0.75rem;
+        }
+        .nusa-pr-studio-card {
+            background-color: #151820 !important;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.625rem;
+            text-align: left;
+        }
+        .nusa-pr-tpl-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.75rem;
+        }
+        .nusa-pr-tpl-card {
+            background-color: #151820 !important;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .nusa-pr-tpl-card > div:first-child {
+            aspect-ratio: 4 / 5;
+            width: 100%;
+        }
+        .nusa-pr-shell [class*="bg-[#0e1117]"] { background-color: #0e1117 !important; }
+        .nusa-pr-shell [class*="bg-[#151820]"] { background-color: #151820 !important; }
+        .nusa-pr-shell [class*="bg-[#121826]"] { background-color: #121826 !important; }
+        .nusa-pr-shell [class*="bg-[#0c1018]"] { background-color: #0c1018 !important; }
+        .nusa-pr-shell [class*="bg-[#090c12]"] { background-color: #090c12 !important; }
+        .nusa-pr-shell [class*="text-[#0b0d12]"] { color: #0b0d12 !important; }
+        @media (min-width: 640px) {
+            .nusa-pr-main { padding: 1.5rem; }
+            .nusa-pr-studio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .nusa-pr-tpl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+        @media (min-width: 768px) {
+            .nusa-pr-studio-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+        @media (min-width: 1024px) {
+            .nusa-pr-layout {
+                display: grid;
+                grid-template-columns: 224px minmax(0, 1fr);
+                align-items: stretch;
+            }
+            .nusa-pr-sidebar {
+                display: block !important;
+                border-bottom: 0;
+                border-right: 1px solid rgba(255, 255, 255, 0.1);
+            }
+            .nusa-pr-result-split {
+                grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+            }
+            .nusa-pr-tpl-grid {
+                grid-template-columns: repeat(6, minmax(0, 1fr));
+            }
+        }
+        @media (min-width: 1280px) {
+            .nusa-pr-featured-row {
+                grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+            }
+        }
+
         @keyframes nusaHandheld {
             0%   { transform: scale(1.06) translate(0px, 0px) rotate(0deg); }
             25%  { transform: scale(1.075) translate(3px, -2px) rotate(0.35deg); }
