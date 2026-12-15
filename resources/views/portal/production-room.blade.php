@@ -183,12 +183,20 @@
                                         </button>
                                     </template>
                                 </div>
-                                <button type="button" x-show="activeComposerTab === 'Video AI'" x-cloak
-                                    @click="videoPrecisionOpen = !videoPrecisionOpen"
-                                    class="inline-flex items-center gap-1.5 rounded-lg border border-blue-400/30 bg-blue-500/10 px-2.5 py-1 text-[11px] font-bold text-blue-200 hover:bg-blue-500/20 transition">
-                                    <span>◎</span>
-                                    <span x-text="videoPrecisionOpen ? 'Sembunyikan Presisi' : 'Presisi Video AI'"></span>
-                                </button>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" x-show="activeComposerTab === 'Video AI'" x-cloak
+                                        @click="videoPrecisionOpen = !videoPrecisionOpen"
+                                        class="inline-flex items-center gap-1.5 rounded-lg border border-blue-400/30 bg-blue-500/10 px-2.5 py-1 text-[11px] font-bold text-blue-200 hover:bg-blue-500/20 transition">
+                                        <span>◎</span>
+                                        <span x-text="videoPrecisionOpen ? 'Sembunyikan Presisi' : 'Presisi Video AI'"></span>
+                                    </button>
+                                    <button type="button" x-show="activeComposerTab === 'Audio AI'" x-cloak
+                                        @click="audioStudioOpen = !audioStudioOpen"
+                                        class="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/20 transition">
+                                        <span>🎙</span>
+                                        <span x-text="audioStudioOpen ? 'Sembunyikan Suara' : 'Pilih Suara & Dubbing'"></span>
+                                    </button>
+                                </div>
                             </div>
 
                             {{-- Prompt Input Area --}}
@@ -406,6 +414,83 @@
                                     </div>
                                 </div>
 
+                                {{-- Audio AI Studio Panel: Male/Female Voices, News Anchor & Dubbing --}}
+                                <div x-show="activeComposerTab === 'Audio AI' && audioStudioOpen" x-cloak
+                                    class="mt-3 rounded-xl border border-white/10 bg-[#0e1117] p-3.5 text-xs">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="rounded bg-[#e11d48] px-2 py-0.5 text-[10px] font-black tracking-wider text-white uppercase">
+                                                Studio Suara &amp; Dubbing
+                                            </span>
+                                            <span class="text-[11px] font-semibold text-slate-300">
+                                                Pilihan Pembaca Berita &amp; Pengisi Suara (Laki-laki &amp; Perempuan)
+                                            </span>
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <template x-for="flt in voiceFilters" :key="flt.id">
+                                                <button type="button" @click="voiceFilter = flt.id"
+                                                    class="rounded-md px-2 py-1 text-[10px] font-bold transition"
+                                                    :class="voiceFilter === flt.id ? 'bg-blue-500 text-white' : 'bg-white/5 text-slate-300 hover:bg-white/10'"
+                                                    x-text="flt.label"></button>
+                                            </template>
+                                        </div>
+                                    </div>
+
+                                    {{-- Voice Talent Cards Grid --}}
+                                    <div class="nusa-pr-voice-grid mt-3">
+                                        <template x-for="v in filteredVoices()" :key="v.id">
+                                            <div @click="selectVoice(v.id)"
+                                                class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-2.5 transition"
+                                                :class="selectedVoiceId === v.id ? 'border-amber-400/70 bg-amber-500/10' : 'border-white/10 bg-[#151820] hover:border-blue-400/40'">
+                                                <div class="flex min-w-0 items-center gap-2.5">
+                                                    <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold text-white"
+                                                        :class="v.gender === 'male' ? 'bg-blue-600/80' : 'bg-rose-600/80'">
+                                                        <span x-text="v.gender === 'male' ? '♂' : '♀'"></span>
+                                                    </div>
+                                                    <div class="min-w-0">
+                                                        <div class="flex flex-wrap items-center gap-1.5">
+                                                            <span class="truncate text-xs font-bold text-white" x-text="v.name"></span>
+                                                            <span class="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase"
+                                                                :class="v.gender === 'male' ? 'bg-sky-500/20 text-sky-300' : 'bg-rose-500/20 text-rose-300'"
+                                                                x-text="v.gender_label"></span>
+                                                            <span class="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase"
+                                                                :class="v.role === 'news_anchor' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'"
+                                                                x-text="v.role_label"></span>
+                                                        </div>
+                                                        <p class="mt-0.5 truncate text-[10.5px] text-slate-400" x-text="v.style"></p>
+                                                    </div>
+                                                </div>
+                                                <button type="button" @click.stop="auditionVoice(v)"
+                                                    class="shrink-0 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#e11d48] hover:border-[#e11d48] transition"
+                                                    :disabled="auditioningVoiceId === v.id"
+                                                    x-text="auditioningVoiceId === v.id ? '⏳' : '▶ Tes'"></button>
+                                            </div>
+                                        </template>
+                                    </div>
+
+                                    {{-- Speed & Pitch Fine Tuning --}}
+                                    <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <div class="rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-2">
+                                            <div class="flex items-center justify-between text-[11px]">
+                                                <span class="font-semibold text-slate-300">Kecepatan Bicara</span>
+                                                <span class="font-mono font-bold text-amber-300" x-text="(voiceRateOffset >= 0 ? '+' : '') + voiceRateOffset + '%'"></span>
+                                            </div>
+                                            <input type="range" min="-20" max="20" step="2"
+                                                x-model.number="voiceRateOffset"
+                                                class="mt-1.5 h-1.5 w-full cursor-pointer accent-amber-400">
+                                        </div>
+                                        <div class="rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-2">
+                                            <div class="flex items-center justify-between text-[11px]">
+                                                <span class="font-semibold text-slate-300">Karakter Nada (Pitch)</span>
+                                                <span class="font-mono font-bold text-sky-300" x-text="(voicePitchOffset >= 0 ? '+' : '') + voicePitchOffset + 'Hz'"></span>
+                                            </div>
+                                            <input type="range" min="-12" max="12" step="2"
+                                                x-model.number="voicePitchOffset"
+                                                class="mt-1.5 h-1.5 w-full cursor-pointer accent-sky-400">
+                                        </div>
+                                    </div>
+                                </div>
+
                                 {{-- Bottom Composer Controls --}}
                                 <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3">
                                     <div class="flex flex-wrap items-center gap-2">
@@ -425,6 +510,20 @@
                                             title="Sisipkan mention elemen">
                                             @
                                         </button>
+                                        <select x-model="selectedVoiceId"
+                                            class="rounded-lg border border-white/10 bg-[#0e1117] px-2 py-1 text-[11px] font-semibold text-amber-200 focus:border-amber-400 focus:outline-none"
+                                            title="Pilih Pengisi Suara / Pembaca Berita">
+                                            <optgroup label="Pembaca Berita (News Anchor)">
+                                                <template x-for="v in voiceCatalog.filter(i => i.role === 'news_anchor')" :key="v.id">
+                                                    <option :value="v.id" x-text="(v.gender === 'male' ? '♂ ' : '♀ ') + v.name + ' (' + v.gender_label + ' • Berita)'"></option>
+                                                </template>
+                                            </optgroup>
+                                            <optgroup label="Dubbing / Pengisi Suara">
+                                                <template x-for="v in voiceCatalog.filter(i => i.role === 'dubbing')" :key="v.id">
+                                                    <option :value="v.id" x-text="(v.gender === 'male' ? '♂ ' : '♀ ') + v.name + ' (' + v.gender_label + ' • Dubbing)'"></option>
+                                                </template>
+                                            </optgroup>
+                                        </select>
                                     </div>
 
                                     <div class="flex items-center gap-2">
@@ -625,7 +724,16 @@
                                                 </template>
                                             </div>
 
-                                            <div class="flex items-center gap-1.5">
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <select x-show="!activeResult?.sourceVideoUrl" x-cloak
+                                                    :value="selectedVoiceId"
+                                                    @change="switchLiveVoice($event.target.value)"
+                                                    class="rounded-md border border-amber-400/30 bg-[#151820] px-2 py-0.5 text-[10px] font-bold text-amber-200 focus:border-amber-400 focus:outline-none"
+                                                    title="Ganti Suara Pembaca Berita / Dubbing secara langsung">
+                                                    <template x-for="v in voiceCatalog" :key="v.id">
+                                                        <option :value="v.id" x-text="(v.gender === 'male' ? '♂ ' : '♀ ') + v.name + ' (' + v.role_label + ')'"></option>
+                                                    </template>
+                                                </select>
                                                 <button type="button"
                                                     x-show="resolvedAnimationMode() === 'presenter' && (!showNativeVideo || !recordedVideoUrl)" x-cloak
                                                     @click="calibratingFace = !calibratingFace"
@@ -832,6 +940,7 @@
                 slideIndex: 0,
                 canvasItems: [],
                 videoPrecisionOpen: true,
+                audioStudioOpen: true,
                 showVideoJson: false,
                 jsonCopied: false,
                 previewPlaying: true,
@@ -839,6 +948,21 @@
                 playerDuration: 10,
                 narrationEnabled: true,
                 audioStatus: 'Suara Aktif',
+                voiceCatalog: @json($voiceCatalog ?? []),
+                selectedVoiceId: 'anchor_female_nadya',
+                voiceFilter: 'all',
+                voiceFilters: [
+                    { id: 'all', label: 'Semua' },
+                    { id: 'news_anchor', label: 'Pembaca Berita' },
+                    { id: 'dubbing', label: 'Dubbing' },
+                    { id: 'male', label: '♂ Laki-laki' },
+                    { id: 'female', label: '♀ Perempuan' },
+                ],
+                voiceRateOffset: 0,
+                voicePitchOffset: 0,
+                auditioningVoiceId: null,
+                _auditionAudio: null,
+                _voiceBlobUrl: null,
                 ttsUrlBase: @json(route('production.tts', [], false)),
                 aiGenerateUrl: @json(route('production.ai.generate', [], false)),
                 aiStatusUrl: @json(route('production.ai.status', [], false)),
@@ -1454,6 +1578,9 @@
                         duration: payload?.output?.duration || '5d',
                         camera_movement: payload?.precision?.camera_movement || 'Handheld Liputan',
                         focal_region: payload?.precision?.focal_region || 'Subjek Utama',
+                        voice_id: this.selectedVoiceId,
+                        voice_rate: Number(this.voiceRateOffset || 0),
+                        voice_pitch: Number(this.voicePitchOffset || 0),
                     };
 
                     try {
@@ -1683,10 +1810,150 @@
                     this._usingBrowserTts = false;
                 },
 
-                loadAndPlayVoiceover(scriptText, startAt = 0) {
+                filteredVoices() {
+                    const list = Array.isArray(this.voiceCatalog) ? this.voiceCatalog : [];
+                    if (this.voiceFilter === 'news_anchor') return list.filter((v) => v.role === 'news_anchor');
+                    if (this.voiceFilter === 'dubbing') return list.filter((v) => v.role === 'dubbing');
+                    if (this.voiceFilter === 'male') return list.filter((v) => v.gender === 'male');
+                    if (this.voiceFilter === 'female') return list.filter((v) => v.gender === 'female');
+                    return list;
+                },
+
+                currentVoice() {
+                    const list = Array.isArray(this.voiceCatalog) ? this.voiceCatalog : [];
+                    return list.find((v) => v.id === this.selectedVoiceId) || list[0] || {
+                        id: 'anchor_female_nadya',
+                        name: 'Nadya Latuconsina',
+                        gender: 'female',
+                        gender_label: 'Perempuan',
+                        role: 'news_anchor',
+                        role_label: 'Pembaca Berita',
+                        fallback_rate: 1.0,
+                        fallback_pitch: 1.0,
+                    };
+                },
+
+                selectVoice(voiceId) {
+                    this.selectedVoiceId = voiceId;
+                    if (this.activeResult && !this._sourceVideoEl && this.narrationEnabled && this.previewPlaying) {
+                        this.loadAndPlayVoiceover(this.activeResult.prompt || '', 0);
+                    }
+                },
+
+                switchLiveVoice(voiceId) {
+                    this.selectedVoiceId = voiceId;
+                    if (this.activeResult) {
+                        this.activeResult.voiceId = voiceId;
+                        if (!this._sourceVideoEl) {
+                            this.playbackTime = 0;
+                            this.narrationEnabled = true;
+                            this.previewPlaying = true;
+                            this.loadAndPlayVoiceover(this.activeResult.prompt || '', 0);
+                        }
+                    }
+                },
+
+                buildTtsUrl(cleanScript, voiceId = null) {
+                    const vId = voiceId || this.selectedVoiceId || 'anchor_female_nadya';
+                    const q = new URLSearchParams({
+                        text: cleanScript,
+                        voice: vId,
+                        rate: String(Number(this.voiceRateOffset || 0)),
+                        pitch: String(Number(this.voicePitchOffset || 0)),
+                    });
+                    return `${this.ttsUrlBase}?${q.toString()}`;
+                },
+
+                applyFallbackVocalShaping(audio, ctx, srcNode, voice, isFallbackEngine) {
+                    const vAnalyser = ctx.createAnalyser();
+                    vAnalyser.fftSize = 256;
+                    vAnalyser.smoothingTimeConstant = 0.45;
+
+                    if (isFallbackEngine) {
+                        // Shape fallback Google voice so Male sounds clearly deep/masculine & Female bright/crisp
+                        const rateShift = Number(voice.fallback_pitch || 1.0) * (1 + Number(this.voicePitchOffset || 0) * 0.006);
+                        const clampedPitch = Math.max(0.65, Math.min(1.28, rateShift));
+                        try {
+                            audio.preservesPitch = false;
+                            audio.mozPreservesPitch = false;
+                            audio.webkitPreservesPitch = false;
+                            audio.playbackRate = clampedPitch;
+                        } catch (e) {}
+
+                        const lowShelf = ctx.createBiquadFilter();
+                        lowShelf.type = 'lowshelf';
+                        lowShelf.frequency.value = 180;
+                        lowShelf.gain.value = voice.gender === 'male' ? 9.5 : -2.5;
+
+                        const presence = ctx.createBiquadFilter();
+                        presence.type = 'peaking';
+                        presence.frequency.value = voice.gender === 'male' ? 2200 : 3200;
+                        presence.Q.value = 1.2;
+                        presence.gain.value = voice.gender === 'male' ? -2.0 : 3.5;
+
+                        srcNode.connect(lowShelf);
+                        lowShelf.connect(presence);
+                        presence.connect(vAnalyser);
+                    } else {
+                        try {
+                            audio.preservesPitch = true;
+                            audio.playbackRate = 1.0;
+                        } catch (e) {}
+                        srcNode.connect(vAnalyser);
+                    }
+
+                    vAnalyser.connect(this._masterGain);
+                    return vAnalyser;
+                },
+
+                async auditionVoice(voice) {
+                    if (!voice) return;
+                    this.selectedVoiceId = voice.id;
+                    if (this._auditionAudio) {
+                        try { this._auditionAudio.pause(); } catch (e) {}
+                    }
+                    this.auditioningVoiceId = voice.id;
+
+                    const sampleText = voice.role === 'news_anchor'
+                        ? `Pemirsa, bersama saya ${voice.name}, inilah berita aktual dari Ruang Produksi NusaTV Detik Ambon.`
+                        : `Halo, saya ${voice.name}, pengisi suara dubbing Ruang Produksi NusaTV Detik Ambon siap mengisi narasi Anda.`;
+
+                    try {
+                        const ctx = this.ensureAudioContext();
+                        const res = await fetch(this.buildTtsUrl(sampleText, voice.id), { credentials: 'same-origin' });
+                        if (!res.ok) throw new Error('TTS unavailable');
+                        const engine = res.headers.get('X-TTS-Engine') || 'edge-neural';
+                        const blob = await res.blob();
+                        const blobUrl = URL.createObjectURL(blob);
+
+                        const audio = new Audio(blobUrl);
+                        this._auditionAudio = audio;
+                        if (ctx && this._masterGain) {
+                            try {
+                                const src = ctx.createMediaElementSource(audio);
+                                this.applyFallbackVocalShaping(audio, ctx, src, voice, engine === 'google-fallback');
+                            } catch (e) {}
+                        }
+                        audio.onended = () => {
+                            URL.revokeObjectURL(blobUrl);
+                            if (this.auditioningVoiceId === voice.id) this.auditioningVoiceId = null;
+                        };
+                        audio.onerror = () => {
+                            URL.revokeObjectURL(blobUrl);
+                            if (this.auditioningVoiceId === voice.id) this.auditioningVoiceId = null;
+                        };
+                        await audio.play();
+                    } catch (e) {
+                        this.auditioningVoiceId = null;
+                        this.fallbackBrowserSpeech(sampleText, voice);
+                    }
+                },
+
+                async loadAndPlayVoiceover(scriptText, startAt = 0) {
                     const cleanScript = this.cleanNewsScript(scriptText);
                     if (!cleanScript) return;
 
+                    const voice = this.currentVoice();
                     const ctx = this.ensureAudioContext();
                     this.stopBrowserSpeech();
 
@@ -1696,81 +1963,97 @@
                             this._voiceAudio.onended = null;
                             this._voiceAudio.onerror = null;
                             this._voiceAudio.onloadedmetadata = null;
+                            this._voiceAudio.oncanplay = null;
                         } catch (e) {}
                     }
+                    if (this._voiceBlobUrl) {
+                        try { URL.revokeObjectURL(this._voiceBlobUrl); } catch (e) {}
+                        this._voiceBlobUrl = null;
+                    }
 
-                    const ttsUrl = `${this.ttsUrlBase}?text=${encodeURIComponent(cleanScript)}`;
-                    const audio = new Audio();
-                    audio.crossOrigin = 'anonymous';
-                    audio.preload = 'auto';
-                    audio.src = ttsUrl;
-                    this._voiceAudio = audio;
                     this._usingBrowserTts = false;
                     this.audioStatus = 'Memuat Suara...';
 
-                    if (ctx && this._masterGain) {
-                        try {
-                            const src = ctx.createMediaElementSource(audio);
-                            const vAnalyser = ctx.createAnalyser();
-                            vAnalyser.fftSize = 256;
-                            vAnalyser.smoothingTimeConstant = 0.45;
-                            src.connect(vAnalyser);
-                            vAnalyser.connect(this._masterGain);
-                            this._voiceSource = src;
-                            this._voiceAnalyser = vAnalyser;
-                            this._voiceTimeData = new Uint8Array(vAnalyser.fftSize);
-                        } catch (e) {}
-                    }
+                    try {
+                        const res = await fetch(this.buildTtsUrl(cleanScript, voice.id), { credentials: 'same-origin' });
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        const engine = res.headers.get('X-TTS-Engine') || 'edge-neural';
+                        const blob = await res.blob();
+                        if (!this.activeResult) return;
 
-                    audio.onloadedmetadata = () => {
-                        if (Number.isFinite(audio.duration) && audio.duration > 1) {
-                            const targetDur = Math.ceil(audio.duration) + 1;
-                            if (targetDur > this.playerDuration) {
-                                this.playerDuration = Math.min(60, targetDur);
+                        const blobUrl = URL.createObjectURL(blob);
+                        this._voiceBlobUrl = blobUrl;
+
+                        const audio = new Audio();
+                        audio.preload = 'auto';
+                        audio.src = blobUrl;
+                        this._voiceAudio = audio;
+
+                        const isFallback = engine === 'google-fallback';
+                        if (ctx && this._masterGain) {
+                            try {
+                                const src = ctx.createMediaElementSource(audio);
+                                const vAnalyser = this.applyFallbackVocalShaping(audio, ctx, src, voice, isFallback);
+                                this._voiceSource = src;
+                                this._voiceAnalyser = vAnalyser;
+                                this._voiceTimeData = new Uint8Array(vAnalyser.fftSize);
+                            } catch (e) {}
+                        }
+
+                        audio.onloadedmetadata = () => {
+                            if (Number.isFinite(audio.duration) && audio.duration > 1) {
+                                const effRate = audio.playbackRate || 1.0;
+                                const targetDur = Math.ceil(audio.duration / effRate) + 1;
+                                if (targetDur > this.playerDuration) {
+                                    this.playerDuration = Math.min(60, targetDur);
+                                }
                             }
-                        }
-                        if (startAt > 0 && startAt < (audio.duration || 0)) {
-                            try { audio.currentTime = startAt; } catch (e) {}
-                        }
-                    };
+                            if (startAt > 0 && startAt < (audio.duration || 0)) {
+                                try { audio.currentTime = startAt; } catch (e) {}
+                            }
+                        };
 
-                    audio.oncanplay = () => {
-                        audio.oncanplay = null;
-                        if (!this.activeResult || !this.previewPlaying || !this.narrationEnabled) return;
-                        this.audioStatus = 'Suara Aktif';
-                        audio.play().catch(() => {
-                            this.fallbackBrowserSpeech(cleanScript);
-                        });
-                    };
+                        audio.oncanplay = () => {
+                            audio.oncanplay = null;
+                            if (!this.activeResult || !this.previewPlaying || !this.narrationEnabled) return;
+                            this.audioStatus = voice.name.split(' ')[0] + (voice.gender === 'male' ? ' ♂' : ' ♀');
+                            audio.play().catch(() => {
+                                this.fallbackBrowserSpeech(cleanScript, voice);
+                            });
+                        };
 
-                    audio.onerror = () => {
+                        audio.onerror = () => {
+                            if (!this.activeResult || !this.narrationEnabled) return;
+                            this.fallbackBrowserSpeech(cleanScript, voice);
+                        };
+
+                        audio.load();
+                        if (this.previewPlaying && this.narrationEnabled) {
+                            audio.play().then(() => {
+                                this.audioStatus = voice.name.split(' ')[0] + (voice.gender === 'male' ? ' ♂' : ' ♀');
+                            }).catch(() => {});
+                        }
+                    } catch (e) {
                         if (!this.activeResult || !this.narrationEnabled) return;
-                        this.fallbackBrowserSpeech(cleanScript);
-                    };
-
-                    audio.load();
-                    if (this.previewPlaying && this.narrationEnabled) {
-                        audio.play().then(() => {
-                            this.audioStatus = 'Suara Aktif';
-                        }).catch(() => {});
+                        this.fallbackBrowserSpeech(cleanScript, voice);
                     }
                 },
 
-                fallbackBrowserSpeech(cleanScript) {
+                fallbackBrowserSpeech(cleanScript, voiceOverride = null) {
                     if (!('speechSynthesis' in window) || !cleanScript) {
                         this.audioStatus = 'Audio Studio';
                         return;
                     }
+                    const voice = voiceOverride || this.currentVoice();
                     this._usingBrowserTts = true;
-                    this.audioStatus = 'Suara Browser';
+                    this.audioStatus = voice.name.split(' ')[0] + (voice.gender === 'male' ? ' ♂' : ' ♀');
                     this.stopBrowserSpeech();
 
                     const speakChunks = () => {
                         const voices = window.speechSynthesis.getVoices() || [];
-                        const idVoice = voices.find((v) => /id[-_]ID/i.test(v.lang))
-                            || voices.find((v) => /indonesia/i.test(v.name))
-                            || voices[0]
-                            || null;
+                        const idVoices = voices.filter((v) => /id[-_]ID/i.test(v.lang) || /indonesia/i.test(v.name));
+                        const genderHint = voice.gender === 'male' ? /(ardi|male|pria|andika|gandhi)/i : /(gadis|female|wanita|damayanti|siti)/i;
+                        const idVoice = idVoices.find((v) => genderHint.test(v.name)) || idVoices[0] || voices[0] || null;
 
                         const parts = cleanScript.match(/[^.!?]+[.!?]*/g) || [cleanScript];
                         parts.forEach((part, idx) => {
@@ -1779,8 +2062,8 @@
                             const utter = new SpeechSynthesisUtterance(trimmed);
                             utter.lang = 'id-ID';
                             if (idVoice) utter.voice = idVoice;
-                            utter.rate = 0.98;
-                            utter.pitch = 1.0;
+                            utter.rate = Math.max(0.75, Math.min(1.25, (voice.role === 'dubbing' ? 0.94 : 1.0) + Number(this.voiceRateOffset || 0) * 0.008));
+                            utter.pitch = voice.gender === 'male' ? 0.72 : 1.12;
                             utter.onstart = () => {
                                 this._speechSpeaking = true;
                                 this._speechWordPulse = 0.9;
@@ -2071,15 +2354,16 @@
                     if (!this.activeResult) return;
                     const cleanScript = this.cleanNewsScript(this.activeResult.prompt || '');
                     if (!cleanScript) return;
-                    const url = `${this.ttsUrlBase}?text=${encodeURIComponent(cleanScript)}`;
+                    const voice = this.currentVoice();
+                    const url = this.buildTtsUrl(cleanScript, voice.id);
                     const a = document.createElement('a');
                     a.href = url;
                     const slug = String(this.activeResult.title || 'narasi')
                         .toLowerCase()
                         .replace(/[^a-z0-9]+/g, '-')
                         .replace(/^-|-$/g, '')
-                        .slice(0, 36);
-                    a.download = `nusatv-narasi-${slug || 'berita'}.mp3`;
+                        .slice(0, 30);
+                    a.download = `nusatv-${voice.id}-${slug || 'berita'}.mp3`;
                     document.body.appendChild(a);
                     a.click();
                     document.body.removeChild(a);
@@ -2999,6 +3283,7 @@
                         thumb: isVideoAi ? this.currentSourcePhotoImage() : (this.referencePreview || '/images/tv/studio-hero.jpg'),
                         sourceVideoUrl: this.referenceVideoUrl || null,
                         animationMode: this.videoPrecision.animation_mode || 'auto',
+                        voiceId: this.selectedVoiceId,
                         prompt: text,
                         precisionPayload: precisionPayload,
                         storyboard: isVideoAi
@@ -3162,6 +3447,11 @@
             grid-template-columns: minmax(0, 1fr);
             gap: 0.75rem;
         }
+        .nusa-pr-voice-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0.5rem;
+        }
         .nusa-pr-studio-card {
             background-color: #151820 !important;
             border: 1px solid rgba(255, 255, 255, 0.1);
@@ -3197,6 +3487,7 @@
         @media (min-width: 640px) {
             .nusa-pr-main { padding: 1.5rem; }
             .nusa-pr-studio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .nusa-pr-voice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .nusa-pr-tpl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
         @media (min-width: 768px) {

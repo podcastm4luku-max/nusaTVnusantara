@@ -16,6 +16,7 @@ use App\Models\TvProgram;
 use App\Models\Video;
 use App\Services\BroadcastScheduleService;
 use App\Services\FalVideoAiService;
+use App\Services\IndonesianVoiceTtsService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -29,7 +30,8 @@ class TvPortalController extends Controller
 {
     public function __construct(
         protected BroadcastScheduleService $scheduleService,
-        protected FalVideoAiService $falVideoAi
+        protected FalVideoAiService $falVideoAi,
+        protected IndonesianVoiceTtsService $voiceTts
     ) {}
 
     protected function trackVisit(string $path, string $title): void
@@ -436,6 +438,7 @@ class TvPortalController extends Controller
             'articles' => $articles,
             'videos' => $videos,
             'falConfigured' => $this->falVideoAi->isConfigured(),
+            'voiceCatalog' => array_values(IndonesianVoiceTtsService::voiceCatalog()),
         ]));
     }
 
@@ -484,16 +487,27 @@ class TvPortalController extends Controller
             return response('Teks narasi kosong.', 422);
         }
 
-        $audioBuffer = $this->falVideoAi->synthesizeIndonesianTtsMp3($rawText);
-        if (! $audioBuffer) {
+        $voiceId = (string) $request->query('voice', 'anchor_female_nadya');
+        $rateOffset = max(-25, min(25, (int) $request->query('rate', 0)));
+        $pitchOffset = max(-20, min(20, (int) $request->query('pitch', 0)));
+
+        $result = $this->voiceTts->synthesize($rawText, $voiceId, $rateOffset, $pitchOffset);
+        if (! $result['audio']) {
             return response('Layanan TTS tidak tersedia saat ini.', 503);
         }
 
-        return response($audioBuffer, 200, [
+        $voice = $result['voice'];
+
+        return response($result['audio'], 200, [
             'Content-Type' => 'audio/mpeg',
-            'Content-Length' => (string) strlen($audioBuffer),
+            'Content-Length' => (string) strlen($result['audio']),
             'Cache-Control' => 'public, max-age=3600',
             'Accept-Ranges' => 'bytes',
+            'X-TTS-Engine' => $result['engine'],
+            'X-TTS-Voice-Id' => $voice['id'],
+            'X-TTS-Voice-Gender' => $voice['gender'],
+            'X-TTS-Fallback-Rate' => (string) $voice['fallback_rate'],
+            'X-TTS-Fallback-Pitch' => (string) $voice['fallback_pitch'],
         ]);
     }
 
@@ -511,6 +525,9 @@ class TvPortalController extends Controller
             'duration' => 'nullable|string|max:10',
             'camera_movement' => 'nullable|string|max:80',
             'focal_region' => 'nullable|string|max:80',
+            'voice_id' => 'nullable|string|max:60',
+            'voice_rate' => 'nullable|integer|min:-25|max:25',
+            'voice_pitch' => 'nullable|integer|min:-20|max:20',
         ]);
 
         $result = $this->falVideoAi->submitJob($validated, (string) $request->getHost());

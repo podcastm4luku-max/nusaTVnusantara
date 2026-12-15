@@ -8,6 +8,10 @@ use Illuminate\Support\Str;
 
 class FalVideoAiService
 {
+    public function __construct(
+        protected IndonesianVoiceTtsService $ttsService
+    ) {}
+
     public function getApiKey(): string
     {
         $dbKey = trim((string) BroadcastSetting::getValue('fal_api_key', ''));
@@ -46,51 +50,17 @@ class FalVideoAiService
 
     public function cleanSpokenScript(string $rawText): string
     {
-        $text = trim((string) preg_replace('/^\/[^\s]+\s*/', '', $rawText));
-        $text = trim((string) preg_replace('/^(tolong\s+)?(buatkan|buat|bikinkan|bikin)\s+(vidio|video|klip|berita)\s*[:\-]?\s*/iu', '', $text));
-        $text = trim($text, " \t\n\r\0\x0B\"'“”‘’");
-
-        return trim((string) preg_replace('/\s+/', ' ', $text));
+        return $this->ttsService->cleanSpokenScript($rawText);
     }
 
     /**
      * Synthesize Indonesian voiceover MP3 bytes (used for talking presenter audio_url).
      */
-    public function synthesizeIndonesianTtsMp3(string $rawText): ?string
+    public function synthesizeIndonesianTtsMp3(string $rawText, ?string $voiceId = null, ?int $rateOffset = null, ?int $pitchOffset = null): ?string
     {
-        $cleanText = $this->cleanSpokenScript($rawText);
-        if ($cleanText === '') {
-            return null;
-        }
+        $res = $this->ttsService->synthesize($rawText, $voiceId, $rateOffset, $pitchOffset);
 
-        $cleanText = mb_substr($cleanText, 0, 1400);
-        $chunks = $this->splitTtsChunks($cleanText, 175);
-        $audioBuffer = '';
-
-        foreach ($chunks as $chunk) {
-            try {
-                $res = Http::timeout(10)
-                    ->withHeaders([
-                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-                        'Referer' => 'https://translate.google.com/',
-                    ])
-                    ->get('https://translate.google.com/translate_tts', [
-                        'ie' => 'UTF-8',
-                        'tl' => 'id',
-                        'client' => 'tw-ob',
-                        'ttsspeed' => '1',
-                        'q' => $chunk,
-                    ]);
-
-                if ($res->successful() && strlen($res->body()) > 128) {
-                    $audioBuffer .= $res->body();
-                }
-            } catch (\Throwable) {
-                return null;
-            }
-        }
-
-        return $audioBuffer !== '' ? $audioBuffer : null;
+        return $res['audio'];
     }
 
     public function splitTtsChunks(string $text, int $maxLength = 175): array
@@ -205,9 +175,9 @@ class FalVideoAiService
     /**
      * Prepare Indonesian narration MP3 URL (or data URI on localhost) for talking presenter models.
      */
-    protected function prepareAudioForFal(string $scriptText, string $appHost): ?string
+    protected function prepareAudioForFal(string $scriptText, string $appHost, ?string $voiceId = null, ?int $rateOffset = null, ?int $pitchOffset = null): ?string
     {
-        $mp3 = $this->synthesizeIndonesianTtsMp3($scriptText);
+        $mp3 = $this->synthesizeIndonesianTtsMp3($scriptText, $voiceId, $rateOffset, $pitchOffset);
         if (! $mp3) {
             return null;
         }
@@ -274,7 +244,10 @@ class FalVideoAiService
 
         if ($mode === 'presenter') {
             $model = $this->getPresenterModel();
-            $audioUrl = $this->prepareAudioForFal($prompt, $appHost);
+            $voiceId = isset($params['voice_id']) ? (string) $params['voice_id'] : null;
+            $voiceRate = isset($params['voice_rate']) ? (int) $params['voice_rate'] : null;
+            $voicePitch = isset($params['voice_pitch']) ? (int) $params['voice_pitch'] : null;
+            $audioUrl = $this->prepareAudioForFal($prompt, $appHost, $voiceId, $voiceRate, $voicePitch);
 
             if (! $audioUrl) {
                 return [
