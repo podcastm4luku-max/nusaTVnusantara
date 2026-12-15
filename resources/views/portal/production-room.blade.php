@@ -583,6 +583,12 @@
                                                 <span x-text="narrationEnabled ? ('🔊 ' + audioStatus) : '🔇 Bisu'"></span>
                                             </button>
 
+                                            <button type="button" @click="downloadNarrationMp3()"
+                                                class="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 transition"
+                                                title="Unduh Audio Narasi Bahasa Indonesia (.mp3) untuk Lip-Sync Kling AI">
+                                                <span>⬇ MP3</span>
+                                            </button>
+
                                             <button type="button" @click="renderCloudAiVideo()" :disabled="cloudAiRendering"
                                                 class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold disabled:opacity-60 transition"
                                                 :class="falConfigured ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30' : 'border-purple-400/35 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25'"
@@ -2061,6 +2067,24 @@
                     return `${mm}:${ss}`;
                 },
 
+                downloadNarrationMp3() {
+                    if (!this.activeResult) return;
+                    const cleanScript = this.cleanNewsScript(this.activeResult.prompt || '');
+                    if (!cleanScript) return;
+                    const url = `${this.ttsUrlBase}?text=${encodeURIComponent(cleanScript)}`;
+                    const a = document.createElement('a');
+                    a.href = url;
+                    const slug = String(this.activeResult.title || 'narasi')
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, '-')
+                        .replace(/^-|-$/g, '')
+                        .slice(0, 36);
+                    a.download = `nusatv-narasi-${slug || 'berita'}.mp3`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                },
+
                 initResultVideoPlayer(session) {
                     this.stopVideoLoop();
                     this.stopAllAudio();
@@ -2091,15 +2115,28 @@
                         else { canvas.width = 960; canvas.height = 540; }
                     }
 
-                    // Support uploaded video clip as live source if present
-                    if (session?.sourceVideoUrl) {
+                    // Support uploaded video clip (e.g. from Kling AI web) with native synced audio
+                    const hasUploadedVideo = Boolean(session?.sourceVideoUrl);
+                    if (hasUploadedVideo) {
                         const vid = document.createElement('video');
                         vid.src = session.sourceVideoUrl;
-                        vid.muted = true;
+                        vid.muted = !this.narrationEnabled;
                         vid.loop = true;
                         vid.playsInline = true;
+                        vid.onloadedmetadata = () => {
+                            if (Number.isFinite(vid.duration) && vid.duration > 1) {
+                                this.playerDuration = Math.min(120, Math.ceil(vid.duration));
+                            }
+                        };
                         vid.onloadeddata = () => {
                             this._sourceVideoReady = true;
+                            const ctx = this.ensureAudioContext();
+                            if (ctx && this._masterGain) {
+                                try {
+                                    const vSrc = ctx.createMediaElementSource(vid);
+                                    vSrc.connect(this._masterGain);
+                                } catch (e) {}
+                            }
                             vid.play().catch(() => {});
                         };
                         this._sourceVideoEl = vid;
@@ -2121,7 +2158,9 @@
                     img.src = session?.thumb || '/images/tv/studio-hero.jpg';
 
                     this.startVideoLoop();
-                    if (this.narrationEnabled) {
+                    if (hasUploadedVideo) {
+                        this.audioStatus = this.narrationEnabled ? 'Audio MP4' : 'Bisu';
+                    } else if (this.narrationEnabled) {
                         this.playBroadcastChimeAndBed();
                         this.loadAndPlayVoiceover(session?.prompt || '', 0);
                     } else {
@@ -2187,9 +2226,12 @@
                     this.previewPlaying = !this.previewPlaying;
                     if (this.previewPlaying) {
                         this._lastTick = performance.now();
-                        if (this._sourceVideoEl) this._sourceVideoEl.play().catch(() => {});
+                        if (this._sourceVideoEl) {
+                            this._sourceVideoEl.muted = !this.narrationEnabled;
+                            this._sourceVideoEl.play().catch(() => {});
+                        }
                         if (!this._rafId) this.startVideoLoop();
-                        if (this.narrationEnabled) {
+                        if (this.narrationEnabled && !this._sourceVideoEl) {
                             this.ensureAudioContext();
                             if (!this._bedNodes.length) this.playBroadcastChimeAndBed();
                             if (this._voiceAudio && !this._usingBrowserTts) {
@@ -2222,11 +2264,15 @@
                     this.previewPlaying = true;
                     this._lastTick = performance.now();
                     if (this._sourceVideoEl) {
-                        try { this._sourceVideoEl.currentTime = 0; this._sourceVideoEl.play().catch(() => {}); } catch (e) {}
+                        try {
+                            this._sourceVideoEl.muted = !this.narrationEnabled;
+                            this._sourceVideoEl.currentTime = 0;
+                            this._sourceVideoEl.play().catch(() => {});
+                        } catch (e) {}
                     }
                     if (!this._rafId) this.startVideoLoop();
                     this.drawVideoFrame(0);
-                    if (this.narrationEnabled) {
+                    if (this.narrationEnabled && !this._sourceVideoEl) {
                         this.playBroadcastChimeAndBed();
                         if (this._voiceAudio && !this._usingBrowserTts && this._voiceAudio.readyState >= 2) {
                             try {
@@ -2256,6 +2302,12 @@
 
                 toggleNarration() {
                     this.narrationEnabled = !this.narrationEnabled;
+                    if (this._sourceVideoEl) {
+                        this._sourceVideoEl.muted = !this.narrationEnabled;
+                        this.ensureAudioContext();
+                        this.audioStatus = this.narrationEnabled ? 'Audio MP4' : 'Bisu';
+                        return;
+                    }
                     if (this.narrationEnabled) {
                         this.audioStatus = 'Suara Aktif';
                         this.ensureAudioContext();
@@ -2307,16 +2359,25 @@
                     this._lastTick = performance.now();
                     if (!this._rafId) this.startVideoLoop();
 
-                    // Ensure WebAudio + Voiceover starts from 00:00 so it is embedded into the WebM file
+                    // Ensure audio starts cleanly from 00:00 so it is embedded into the WebM file
                     this.ensureAudioContext();
-                    this.playBroadcastChimeAndBed();
-                    if (this._voiceAudio && !this._usingBrowserTts && this._voiceAudio.readyState >= 2) {
+                    if (this._sourceVideoEl) {
+                        this.audioStatus = 'Audio MP4';
                         try {
-                            this._voiceAudio.currentTime = 0;
-                            this._voiceAudio.play().catch(() => {});
+                            this._sourceVideoEl.muted = false;
+                            this._sourceVideoEl.currentTime = 0;
+                            this._sourceVideoEl.play().catch(() => {});
                         } catch (e) {}
                     } else {
-                        this.loadAndPlayVoiceover(this.activeResult?.prompt || '', 0);
+                        this.playBroadcastChimeAndBed();
+                        if (this._voiceAudio && !this._usingBrowserTts && this._voiceAudio.readyState >= 2) {
+                            try {
+                                this._voiceAudio.currentTime = 0;
+                                this._voiceAudio.play().catch(() => {});
+                            } catch (e) {}
+                        } else {
+                            this.loadAndPlayVoiceover(this.activeResult?.prompt || '', 0);
+                        }
                     }
 
                     const videoStream = canvas.captureStream(30);
