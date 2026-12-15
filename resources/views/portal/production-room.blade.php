@@ -478,7 +478,11 @@
                                     <h3 class="mt-2 font-display text-base font-bold text-white" x-text="activeResult?.title"></h3>
                                     <p class="mt-1 text-xs leading-relaxed text-slate-300" x-text="activeResult?.prompt"></p>
                                 </div>
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button type="button" x-show="falConfigured" x-cloak
+                                        @click="renderCloudAiVideo()" :disabled="cloudAiRendering"
+                                        class="rounded-lg bg-gradient-to-r from-[#e11d48] to-[#2563eb] px-3 py-1.5 text-[11px] font-extrabold text-white shadow hover:brightness-110 disabled:opacity-60 transition"
+                                        x-text="cloudAiRendering ? '⏳ Merender Video AI...' : '⚡ Render Video AI (MP4)'"></button>
                                     <button type="button" x-show="activeResult?.precisionPayload" x-cloak
                                         @click="copyPrecisionJson(activeResult?.precisionPayload)"
                                         class="rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25 transition"
@@ -639,6 +643,14 @@
                                             :class="cloudAiError ? 'border-rose-400/35 bg-rose-500/10 text-rose-200' : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200'">
                                             <span x-text="cloudAiMessage"></span>
                                             <button type="button" @click="cloudAiMessage = ''" class="text-xs opacity-75 hover:opacity-100">&times;</button>
+                                        </div>
+                                        <div x-show="falConfigured && !cloudAiMessage && !cloudVideoUrl && !cloudAiRendering" x-cloak
+                                            class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-400/25 bg-blue-500/10 px-2.5 py-1.5 text-[11px] text-blue-200">
+                                            <span>Saat ini menampilkan <strong>Preview Cepat</strong>. Klik <strong>⚡ Render AI HD</strong> untuk menghasilkan video MP4 presenter fotorealistik via <strong>fal.ai</strong>.</span>
+                                            <button type="button" @click="renderCloudAiVideo()"
+                                                class="rounded-md bg-emerald-500 px-2.5 py-1 text-[10px] font-extrabold text-[#07163b] hover:bg-emerald-400 transition">
+                                                ⚡ Render Sekarang
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
@@ -1613,7 +1625,7 @@
                 },
 
                 loadAndPlayVoiceover(scriptText, startAt = 0) {
-                    const cleanScript = String(scriptText || '').replace(/^\/[^\s]+\s*/, '').trim();
+                    const cleanScript = this.cleanNewsScript(scriptText);
                     if (!cleanScript) return;
 
                     const ctx = this.ensureAudioContext();
@@ -1814,15 +1826,13 @@
                         octx.drawImage(img, 0, 0, sw, sh);
                         const data = octx.getImageData(0, 0, sw, sh).data;
 
-                        // YCbCr skin-tone cluster detection focused on broadcast portrait zone
-                        const xStart = Math.floor(sw * 0.18);
-                        const xEnd = Math.floor(sw * 0.82);
+                        // YCbCr skin-tone cluster detection focused strictly on upper head zone (avoids neck/chest bias)
+                        const xStart = Math.floor(sw * 0.16);
+                        const xEnd = Math.floor(sw * 0.84);
                         const yStart = Math.floor(sh * 0.06);
-                        const yEnd = Math.floor(sh * 0.68);
+                        const yEnd = Math.floor(sh * 0.56);
 
                         let count = 0;
-                        let sumX = 0;
-                        let sumY = 0;
                         const xs = [];
                         const ys = [];
 
@@ -1837,42 +1847,79 @@
                                 const lum = 0.299 * r + 0.587 * g + 0.114 * b;
                                 if (lum > 55 && lum < 235 && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173 && r > g && r > b) {
                                     count++;
-                                    sumX += x;
-                                    sumY += y;
                                     xs.push(x);
                                     ys.push(y);
                                 }
                             }
                         }
 
-                        if (count > 85) {
+                        if (count > 75) {
                             xs.sort((a, b) => a - b);
                             ys.sort((a, b) => a - b);
-                            const minX = xs[Math.floor(xs.length * 0.10)];
-                            const maxX = xs[Math.floor(xs.length * 0.90)];
-                            const minY = ys[Math.floor(ys.length * 0.06)];
-                            const maxY = ys[Math.floor(ys.length * 0.88)];
+                            const minX = xs[Math.floor(xs.length * 0.08)];
+                            const maxX = xs[Math.floor(xs.length * 0.92)];
+                            const minY = ys[Math.floor(ys.length * 0.04)];
+                            const maxY = ys[Math.floor(ys.length * 0.94)];
 
                             const fw = (maxX - minX) / sw;
                             const fh = (maxY - minY) / sh;
 
-                            if (fw > 0.05 && fw < 0.45 && fh > 0.10 && fh < 0.62) {
-                                // Constrain face box to upper head portion (exclude neck/chest skin)
-                                const headH = Math.min(fh, fw * 1.48 * (sw / sh));
+                            if (fw > 0.05 && fw < 0.42 && fh > 0.10 && fh < 0.55) {
+                                const headH = Math.min(fh, fw * 1.38 * (sw / sh));
                                 const cx = (minX + maxX) / 2 / sw;
                                 const topY = minY / sh;
+
+                                // Refine exact mouth Y by locating highest lip-redness / crease score in lower face band
+                                const cxPx = Math.round(cx * sw);
+                                const lipBandHalfW = Math.max(4, Math.round(fw * sw * 0.18));
+                                const lipStartY = Math.max(1, Math.round((topY + headH * 0.58) * sh));
+                                const lipEndY = Math.min(sh - 2, Math.round((topY + headH * 0.84) * sh));
+                                let bestLipY = Math.round((topY + headH * 0.72) * sh);
+                                let bestLipScore = -1e9;
+                                for (let y = lipStartY; y <= lipEndY; y++) {
+                                    let rowScore = 0;
+                                    for (let x = Math.max(0, cxPx - lipBandHalfW); x <= Math.min(sw - 1, cxPx + lipBandHalfW); x++) {
+                                        const idx = (y * sw + x) * 4;
+                                        const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                                        const redness = r - (g + b) * 0.5;
+                                        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                                        rowScore += redness * 1.8 - lum * 0.25;
+                                    }
+                                    if (rowScore > bestLipScore) {
+                                        bestLipScore = rowScore;
+                                        bestLipY = y;
+                                    }
+                                }
+
+                                // Refine exact eye Y by locating darkest horizontal band in upper face
+                                const eyeStartY = Math.max(1, Math.round((topY + headH * 0.26) * sh));
+                                const eyeEndY = Math.min(sh - 2, Math.round((topY + headH * 0.48) * sh));
+                                let bestEyeY = Math.round((topY + headH * 0.36) * sh);
+                                let lowestLum = 1e9;
+                                const eyeHalfW = Math.max(6, Math.round(fw * sw * 0.34));
+                                for (let y = eyeStartY; y <= eyeEndY; y++) {
+                                    let lumSum = 0;
+                                    for (let x = Math.max(0, cxPx - eyeHalfW); x <= Math.min(sw - 1, cxPx + eyeHalfW); x++) {
+                                        const idx = (y * sw + x) * 4;
+                                        lumSum += 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+                                    }
+                                    if (lumSum < lowestLum) {
+                                        lowestLum = lumSum;
+                                        bestEyeY = y;
+                                    }
+                                }
 
                                 this._faceRig = {
                                     ...this._faceRig,
                                     detected: true,
                                     cx: cx,
                                     mouthX: cx,
-                                    mouthY: Math.min(0.75, topY + headH * 0.72),
+                                    mouthY: Math.min(0.75, bestLipY / sh),
                                     mouthW: Math.max(0.055, Math.min(0.14, fw * 0.44)),
                                     faceH: Math.max(0.16, Math.min(0.45, headH)),
-                                    leftEyeX: cx - fw * 0.22,
-                                    rightEyeX: cx + fw * 0.22,
-                                    eyeY: Math.max(0.12, topY + headH * 0.38),
+                                    leftEyeX: cx - fw * 0.21,
+                                    rightEyeX: cx + fw * 0.21,
+                                    eyeY: Math.max(0.10, bestEyeY / sh),
                                     eyeW: Math.max(0.024, Math.min(0.06, fw * 0.20)),
                                 };
                                 this.sampleFaceColors(img, this._faceRig);
@@ -2293,8 +2340,17 @@
                     }, 120);
                 },
 
+                cleanNewsScript(raw) {
+                    return String(raw || '')
+                        .replace(/^\/[^\s]+\s*/, '')
+                        .replace(/^(tolong\s+)?(buatkan|buat|bikinkan|bikin)\s+(vidio|video|klip|berita)\s*[:\-]?\s*/i, '')
+                        .replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, '')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                },
+
                 splitScriptChunks(text) {
-                    const clean = String(text || '').replace(/^\/[^\s]+\s*/, '').trim();
+                    const clean = this.cleanNewsScript(text);
                     if (!clean) return ['Ruang Produksi NusaTV Detik Ambon'];
                     const words = clean.split(/\s+/);
                     const chunks = [];
@@ -2816,9 +2872,10 @@
                     }
 
                     const precisionPayload = isVideoAi ? this.buildVideoPrecisionPayload() : null;
+                    const cleanedDisplay = this.cleanNewsScript(text);
                     const cleanTitle = isVideoAi
                         ? (precisionPayload.source_photo.title + ' — ' + precisionPayload.precision.camera_movement)
-                        : (text.replace(/^\/[^\s]+\s*/, '').slice(0, 46) || ('Produksi ' + this.activeComposerTab));
+                        : (cleanedDisplay.slice(0, 52) || ('Produksi ' + this.activeComposerTab));
 
                     const newSession = {
                         id: 'sesi-' + Date.now(),

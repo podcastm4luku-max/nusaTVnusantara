@@ -33,7 +33,7 @@ return [
 
     'fal' => [
         'key' => env('FAL_KEY', ''),
-        'presenter_model' => env('FAL_PRESENTER_MODEL', 'fal-ai/kling-video/v1/standard/ai-avatar'),
+        'presenter_model' => env('FAL_PRESENTER_MODEL', 'fal-ai/kling-video/ai-avatar/v2/standard'),
         'video_model' => env('FAL_VIDEO_MODEL', 'fal-ai/kling-video/v1.6/standard/image-to-video'),
     ],
 

@@ -43,7 +43,7 @@ class BroadcastSettingsPage extends Page implements HasForms
             $default = match ($key) {
                 'production_room_password' => 'produksi2026',
                 'fal_api_key' => (string) config('services.fal.key', ''),
-                'fal_presenter_model' => (string) config('services.fal.presenter_model', 'fal-ai/kling-video/v1/standard/ai-avatar'),
+                'fal_presenter_model' => (string) config('services.fal.presenter_model', 'fal-ai/kling-video/ai-avatar/v2/standard'),
                 'fal_video_model' => (string) config('services.fal.video_model', 'fal-ai/kling-video/v1.6/standard/image-to-video'),
                 default => '',
             };
@@ -143,8 +143,8 @@ class BroadcastSettingsPage extends Page implements HasForms
                             ->helperText('Bisa diisi di sini atau lewat Terminal cPanel: php artisan nusatv:video-ai --key="KEY_ANDA" --test'),
                         Forms\Components\TextInput::make('fal_presenter_model')
                             ->label('Model Presenter Lip-Sync (fal.ai)')
-                            ->placeholder('fal-ai/kling-video/v1/standard/ai-avatar')
-                            ->helperText('Contoh: fal-ai/kling-video/v1/standard/ai-avatar atau fal-ai/bytedance/omnihuman'),
+                            ->placeholder('fal-ai/kling-video/ai-avatar/v2/standard')
+                            ->helperText('Contoh: fal-ai/kling-video/ai-avatar/v2/standard atau fal-ai/kling-video/ai-avatar/v2/pro'),
                         Forms\Components\TextInput::make('fal_video_model')
                             ->label('Model Foto ke Video Sinematik (fal.ai)')
                             ->placeholder('fal-ai/kling-video/v1.6/standard/image-to-video')

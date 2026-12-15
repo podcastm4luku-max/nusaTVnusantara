@@ -21,10 +21,13 @@ class FalVideoAiService
     public function getPresenterModel(): string
     {
         $dbModel = trim((string) BroadcastSetting::getValue('fal_presenter_model', ''));
+        if ($dbModel === 'fal-ai/kling-video/v1/standard/ai-avatar') {
+            $dbModel = 'fal-ai/kling-video/ai-avatar/v2/standard';
+        }
 
         return $dbModel !== ''
             ? $dbModel
-            : (string) config('services.fal.presenter_model', 'fal-ai/kling-video/v1/standard/ai-avatar');
+            : (string) config('services.fal.presenter_model', 'fal-ai/kling-video/ai-avatar/v2/standard');
     }
 
     public function getVideoModel(): string
@@ -41,13 +44,21 @@ class FalVideoAiService
         return $this->getApiKey() !== '';
     }
 
+    public function cleanSpokenScript(string $rawText): string
+    {
+        $text = trim((string) preg_replace('/^\/[^\s]+\s*/', '', $rawText));
+        $text = trim((string) preg_replace('/^(tolong\s+)?(buatkan|buat|bikinkan|bikin)\s+(vidio|video|klip|berita)\s*[:\-]?\s*/iu', '', $text));
+        $text = trim($text, " \t\n\r\0\x0B\"'“”‘’");
+
+        return trim((string) preg_replace('/\s+/', ' ', $text));
+    }
+
     /**
      * Synthesize Indonesian voiceover MP3 bytes (used for talking presenter audio_url).
      */
     public function synthesizeIndonesianTtsMp3(string $rawText): ?string
     {
-        $cleanText = trim((string) preg_replace('/^\/[^\s]+\s*/', '', $rawText));
-        $cleanText = trim((string) preg_replace('/\s+/', ' ', $cleanText));
+        $cleanText = $this->cleanSpokenScript($rawText);
         if ($cleanText === '') {
             return null;
         }
