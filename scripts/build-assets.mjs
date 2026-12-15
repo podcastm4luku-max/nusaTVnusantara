@@ -1,16 +1,30 @@
 import { execSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const buildDir = resolve('public/build');
 const assetsDir = resolve(buildDir, 'assets');
 mkdirSync(assetsDir, { recursive: true });
 
+// Remove previously hashed assets before rebuilding
+for (const f of readdirSync(assetsDir)) {
+    if (/^app(-[a-f0-9]+)?\.(css|js)$/.test(f)) {
+        rmSync(resolve(assetsDir, f), { force: true });
+    }
+}
+
 // 1. Compile Tailwind CSS (pure JS, compatible with Windows Smart App Control)
 console.log('Compiling Tailwind CSS...');
+const tempCssPath = resolve(assetsDir, 'app.css');
 execSync('npx tailwindcss -i resources/css/app.css -o public/build/assets/app.css --minify', {
     stdio: 'inherit',
 });
+const cssBytes = readFileSync(tempCssPath);
+const cssHash = createHash('sha256').update(cssBytes).digest('hex').slice(0, 8);
+const cssFileName = `app-${cssHash}.css`;
+writeFileSync(resolve(assetsDir, cssFileName), cssBytes);
+rmSync(tempCssPath, { force: true });
 
 // 2. Bundle local Alpine.js + WIT Clock helper
 console.log('Bundling Alpine.js & broadcast helpers...');
@@ -182,17 +196,20 @@ window.nusaLiveSync = function (initial) {
 };
 `;
 
-writeFileSync(resolve(assetsDir, 'app.js'), witClockHelper + '\n' + alpineSrc, 'utf8');
+const jsContent = witClockHelper + '\n' + alpineSrc;
+const jsHash = createHash('sha256').update(jsContent).digest('hex').slice(0, 8);
+const jsFileName = `app-${jsHash}.js`;
+writeFileSync(resolve(assetsDir, jsFileName), jsContent, 'utf8');
 
-// 3. Emit Laravel Vite-compatible manifest.json
+// 3. Emit Laravel Vite-compatible manifest.json with content-hashed filenames (auto cache-busting)
 const manifest = {
     'resources/css/app.css': {
-        file: 'assets/app.css',
+        file: `assets/${cssFileName}`,
         src: 'resources/css/app.css',
         isEntry: true,
     },
     'resources/js/app.js': {
-        file: 'assets/app.js',
+        file: `assets/${jsFileName}`,
         name: 'app',
         src: 'resources/js/app.js',
         isEntry: true,
@@ -200,4 +217,4 @@ const manifest = {
 };
 
 writeFileSync(resolve(buildDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
-console.log('Build complete -> public/build/manifest.json');
+console.log(`Build complete -> public/build/manifest.json (${cssFileName}, ${jsFileName})`);
