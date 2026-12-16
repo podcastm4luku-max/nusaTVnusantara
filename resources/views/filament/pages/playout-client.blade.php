@@ -644,8 +644,9 @@
                             formData.append('file_size', String(file.size));
                             formData.append('directory', 'playout-media');
 
-                            const res = await fetch('{{ route('admin.upload-video-chunk') }}', {
+                            const res = await fetch('/admin/upload-video-chunk', {
                                 method: 'POST',
+                                credentials: 'same-origin',
                                 headers: {
                                     'X-CSRF-TOKEN': csrfToken,
                                     'Accept': 'application/json',
@@ -697,6 +698,7 @@
                     return;
                 }
                 this.insertAfterId = itemId;
+                this.insertMode = 'file';
                 this.insertTitle = '';
                 this.insertUrl = '';
                 this.insertDuration = '05:00';
@@ -706,21 +708,37 @@
                 this.insertStatus = '';
                 this.insertPercent = 0;
             },
-            async handleInlineInsertFile(event, afterId) {
-                const file = event.target.files?.[0];
+            triggerInlineFilePicker(afterId) {
+                this.insertMode = 'file';
+                this.$nextTick(() => {
+                    const el = document.getElementById('pc-inline-file-' + afterId);
+                    if (el) el.click();
+                });
+            },
+            async handleInlineDrop(event, afterId) {
+                const file = event.dataTransfer?.files?.[0];
                 if (!file) return;
-
+                await this.uploadInlineInsertFile(file, afterId);
+            },
+            async handleInlineInsertFile(event, afterId) {
+                const file = event.target?.files?.[0];
+                if (!file) return;
+                try {
+                    await this.uploadInlineInsertFile(file, afterId);
+                } finally {
+                    if (event.target) event.target.value = '';
+                }
+            },
+            async uploadInlineInsertFile(file, afterId) {
                 this.insertError = '';
                 const ext = (file.name.split('.').pop() || '').toLowerCase();
                 const allowed = ['mp4', 'webm', 'mov', 'mkv', 'ogv', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'ogg'];
                 if (!allowed.includes(ext)) {
-                    this.insertError = 'Format tidak didukung. Gunakan MP4, WebM, MOV, MKV, MP3, WAV, M4A, OGG.';
-                    event.target.value = '';
+                    this.insertError = 'Format tidak didukung: ' + file.name + '. Gunakan MP4, WebM, MOV, MKV, MP3, WAV, M4A, OGG.';
                     return;
                 }
                 if (file.size > 1073741824) {
                     this.insertError = 'Ukuran file melebihi 1 GB.';
-                    event.target.value = '';
                     return;
                 }
 
@@ -748,14 +766,15 @@
                         formData.append('file_size', String(file.size));
                         formData.append('directory', 'playout-media');
 
-                        const res = await fetch('{{ route('admin.upload-video-chunk') }}', {
+                        const res = await fetch('/admin/upload-video-chunk', {
                             method: 'POST',
+                            credentials: 'same-origin',
                             headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
                             body: formData,
                         });
                         const json = await res.json().catch(() => ({}));
                         if (!res.ok || !json.ok) {
-                            throw new Error(json.message || 'Gagal mengunggah video sisipan.');
+                            throw new Error(json.message || ('Gagal mengunggah video sisipan (HTTP ' + res.status + ').'));
                         }
                         this.insertPercent = Math.round(((i + 1) / totalChunks) * 100);
                         this.insertStatus = 'Mengunggah ' + file.name + ' — ' + this.insertPercent + '%';
@@ -781,7 +800,6 @@
                     this.insertError = err.message || 'Gagal menyisipkan video.';
                 } finally {
                     this.insertUploading = false;
-                    event.target.value = '';
                 }
             },
             async submitInlineInsertUrl(afterId) {
@@ -1097,7 +1115,7 @@
                                         </div>
 
                                         <div style="display:flex;gap:4px;">
-                                            <button type="button" @click="insertMode = 'file'" class="pc-btn-sm"
+                                            <button type="button" @click="triggerInlineFilePicker({{ $item->id }})" class="pc-btn-sm"
                                                 :style="insertMode === 'file' ? 'height:34px;background:#ef4444;color:#ffffff;' : 'height:34px;background:#1e293b;color:#cbd5e1;border-color:#475569;'">
                                                 📤 Upload Video
                                             </button>
@@ -1113,17 +1131,26 @@
                                         </label>
                                     </div>
 
+                                    {{-- Hidden native file input (reliable across all browsers & tables) --}}
+                                    <input
+                                        id="pc-inline-file-{{ $item->id }}"
+                                        type="file"
+                                        accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/ogg,audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4,audio/aac,.mp4,.webm,.mov,.mkv,.ogv,.m4v,.mp3,.wav,.m4a,.aac,.ogg"
+                                        @change="handleInlineInsertFile($event, {{ $item->id }})"
+                                        style="display:none;"
+                                    />
+
                                     {{-- Mode A: Direct Video / Audio File Upload --}}
                                     <div x-show="insertMode === 'file'" style="margin-top:10px;">
-                                        <div x-show="!insertUploading" style="position:relative;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 16px;border:2px dashed #f87171;border-radius:10px;background:rgba(239,68,68,0.14);cursor:pointer;">
-                                            <span style="font-size:13px;font-weight:800;color:#ffffff;">📤 Klik atau Tarik File Video Breaking News / Live (MP4, MOV, WebM, MKV, MP3 — Maks. 1 GB)</span>
-                                            <input
-                                                type="file"
-                                                accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/ogg,audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4,audio/aac,.mp4,.webm,.mov,.mkv,.ogv,.m4v,.mp3,.wav,.m4a,.aac,.ogg"
-                                                @change="handleInlineInsertFile($event, {{ $item->id }})"
-                                                style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;"
-                                            />
-                                        </div>
+                                        <label
+                                            for="pc-inline-file-{{ $item->id }}"
+                                            x-show="!insertUploading"
+                                            @dragover.prevent
+                                            @drop.prevent="handleInlineDrop($event, {{ $item->id }})"
+                                            style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;padding:14px 16px;border:2px dashed #f87171;border-radius:10px;background:rgba(239,68,68,0.16);cursor:pointer;width:100%;">
+                                            <span style="padding:6px 14px;border-radius:7px;background:#ef4444;color:#ffffff;font-size:12px;font-weight:900;">📂 Pilih File Video / MP3</span>
+                                            <span style="font-size:12px;font-weight:700;color:#ffffff;">atau Tarik &amp; Lepas di sini (MP4, MOV, WebM, MKV, MP3 — Maks. 1 GB)</span>
+                                        </label>
 
                                         <div x-show="insertUploading" x-cloak style="padding:10px 14px;border-radius:8px;background:#020617;border:1px solid #ef4444;">
                                             <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#ffffff;">
