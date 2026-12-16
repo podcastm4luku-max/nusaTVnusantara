@@ -539,4 +539,60 @@ class NusaTvPortalTest extends TestCase
             ->assertJsonPath('facebook.rtmp_url', 'rtmps://live-api-s.facebook.com:443/rtmp')
             ->assertJsonPath('facebook.stream_key', 'FB-123456-0-testkey');
     }
+
+    public function test_insert_breaking_news_video_in_middle_of_playlist_recalculates_schedule(): void
+    {
+        $admin = User::query()->where('email', 'admin@detikambon.com')->firstOrFail();
+
+        $playlist = \App\Models\PlayoutPlaylist::query()->create([
+            'name' => 'Rundown Hiburan Live',
+            'broadcast_date' => '2026-12-16',
+            'mode' => 'auto',
+            'is_loop' => true,
+            'is_active' => true,
+            'status' => 'playing',
+        ]);
+
+        $item1 = \App\Models\PlayoutItem::query()->create([
+            'playout_playlist_id' => $playlist->id,
+            'title' => 'Nona Ambon Tergila Gila',
+            'item_type' => 'program',
+            'scheduled_start' => '15:00:00',
+            'scheduled_end' => '15:03:00',
+            'duration_seconds' => 180,
+            'video_file' => 'playout-media/lagu1.mp3',
+            'sort_order' => 1,
+            'status' => 'playing',
+        ]);
+
+        $item2 = \App\Models\PlayoutItem::query()->create([
+            'playout_playlist_id' => $playlist->id,
+            'title' => 'Nona Batu Merah',
+            'item_type' => 'program',
+            'scheduled_start' => '15:03:00',
+            'scheduled_end' => '15:07:00',
+            'duration_seconds' => 240,
+            'video_file' => 'playout-media/lagu2.mp3',
+            'sort_order' => 2,
+            'status' => 'next',
+        ]);
+
+        $this->actingAs($admin);
+
+        \Livewire\Livewire::test(\App\Filament\Resources\PlayoutPlaylistResource\Pages\ManagePlayoutPlaylists::class)
+            ->assertSee('Sisipkan Breaking / Live', false)
+            ->call('insertUploadedClipAfter', $item1->id, 'playout-media/breaking-ambon.mp4', 'breaking-ambon.mp4', 120, 'BREAKING — Laporan Langsung Ambon', 'breaking', true);
+
+        $ordered = $playlist->items()->orderBy('sort_order')->get()->values();
+        $this->assertCount(3, $ordered);
+        $this->assertSame('Nona Ambon Tergila Gila', $ordered[0]->title);
+        $this->assertSame('BREAKING — Laporan Langsung Ambon', $ordered[1]->title);
+        $this->assertSame('breaking', $ordered[1]->item_type);
+        $this->assertSame('playing', $ordered[1]->status);
+        $this->assertSame('15:03:00', $ordered[1]->scheduled_start);
+        $this->assertSame('15:05:00', $ordered[1]->scheduled_end);
+        $this->assertSame('Nona Batu Merah', $ordered[2]->title);
+        $this->assertSame('15:05:00', $ordered[2]->scheduled_start);
+        $this->assertSame('15:09:00', $ordered[2]->scheduled_end);
+    }
 }

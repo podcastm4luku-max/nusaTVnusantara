@@ -353,6 +353,148 @@ class ManagePlayoutPlaylists extends Page
         ]);
     }
 
+    protected function resolveInsertPosition(PlayoutPlaylist $playlist, ?int $afterItemId): int
+    {
+        $items = $playlist->items()->orderBy('sort_order')->orderBy('id')->get()->values();
+        // Normalize existing sort_orders first so insertion position is exact
+        foreach ($items as $idx => $existing) {
+            if ((int) $existing->sort_order !== $idx + 1) {
+                $existing->sort_order = $idx + 1;
+                $existing->saveQuietly();
+            }
+        }
+
+        if ($afterItemId) {
+            $anchor = $items->firstWhere('id', $afterItemId);
+            if ($anchor) {
+                return (int) $anchor->sort_order + 1;
+            }
+        }
+
+        $playing = $items->firstWhere('status', 'playing');
+        if ($playing) {
+            return (int) $playing->sort_order + 1;
+        }
+
+        return 1;
+    }
+
+    public function insertUploadedClipAfter(
+        ?int $afterItemId,
+        string $path,
+        string $originalName,
+        int $durationSeconds = 0,
+        string $customTitle = '',
+        string $itemType = 'breaking',
+        bool $playNow = false
+    ): void {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        $insertOrder = $this->resolveInsertPosition($playlist, $afterItemId);
+
+        PlayoutItem::query()
+            ->where('playout_playlist_id', $playlist->id)
+            ->where('sort_order', '>=', $insertOrder)
+            ->increment('sort_order');
+
+        $dur = $durationSeconds >= 5 ? $durationSeconds : 180;
+        $title = trim($customTitle) !== '' ? trim($customTitle) : $this->prettifyFilename($originalName);
+        $validType = in_array($itemType, ['program', 'commercial', 'bumper', 'breaking', 'live'], true) ? $itemType : 'breaking';
+
+        $created = PlayoutItem::query()->create([
+            'playout_playlist_id' => $playlist->id,
+            'video_file' => ltrim($path, '/'),
+            'title' => $title,
+            'item_type' => $validType,
+            'scheduled_start' => $this->startTimeAnchor ?: '14:00:00',
+            'scheduled_end' => self::secondsToTime(PlayoutItem::timeToSeconds($this->startTimeAnchor ?: '14:00:00') + $dur),
+            'duration_seconds' => $dur,
+            'sort_order' => $insertOrder,
+            'status' => 'waiting',
+        ]);
+
+        $this->recalculateScheduleTimes();
+
+        if ($playNow) {
+            $this->playItemNow($created->id);
+
+            return;
+        }
+
+        Notification::make()
+            ->title("Disisipkan di posisi #{$insertOrder}: {$title}")
+            ->success()
+            ->send();
+    }
+
+    public function insertUrlClipAfter(
+        ?int $afterItemId,
+        string $customTitle,
+        string $rawInput,
+        string $durationInput = '05:00',
+        string $itemType = 'live',
+        bool $playNow = false
+    ): void {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        $rawInput = trim($rawInput);
+        if ($rawInput === '') {
+            Notification::make()->title('Masukkan URL Video / Live Berita terlebih dahulu')->warning()->send();
+
+            return;
+        }
+
+        $resolved = PlayoutItem::normalizeExternalMediaInput($rawInput);
+        $url = $resolved['url'];
+        $defaultTitle = match ($resolved['kind']) {
+            'youtube_stream_key', 'youtube_live' => 'Live Berita Studio',
+            'youtube_video' => 'Breaking News Video',
+            default => $this->prettifyFilename((string) parse_url($url, PHP_URL_PATH) ?: 'Breaking News'),
+        };
+
+        $title = trim($customTitle) !== '' ? trim($customTitle) : $defaultTitle;
+        $dur = self::parseDurationInput($durationInput, 300);
+        $validType = in_array($itemType, ['program', 'commercial', 'bumper', 'breaking', 'live'], true) ? $itemType : 'live';
+
+        $insertOrder = $this->resolveInsertPosition($playlist, $afterItemId);
+
+        PlayoutItem::query()
+            ->where('playout_playlist_id', $playlist->id)
+            ->where('sort_order', '>=', $insertOrder)
+            ->increment('sort_order');
+
+        $created = PlayoutItem::query()->create([
+            'playout_playlist_id' => $playlist->id,
+            'video_url' => $url,
+            'title' => $title,
+            'item_type' => $validType,
+            'scheduled_start' => $this->startTimeAnchor ?: '14:00:00',
+            'scheduled_end' => self::secondsToTime(PlayoutItem::timeToSeconds($this->startTimeAnchor ?: '14:00:00') + $dur),
+            'duration_seconds' => $dur,
+            'sort_order' => $insertOrder,
+            'status' => 'waiting',
+        ]);
+
+        $this->recalculateScheduleTimes();
+
+        if ($playNow) {
+            $this->playItemNow($created->id);
+
+            return;
+        }
+
+        Notification::make()
+            ->title("Disisipkan di posisi #{$insertOrder}: {$title}")
+            ->success()
+            ->send();
+    }
+
     public function addUrlClip(): void
     {
         $playlist = $this->getCurrentPlaylist();

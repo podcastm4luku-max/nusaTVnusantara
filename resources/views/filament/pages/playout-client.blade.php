@@ -375,8 +375,31 @@
         .pc-icon-btn:hover { background: #e2e8f0; }
         .pc-icon-btn-play { background: #16a34a; border-color: #15803d; color: #ffffff; }
         .pc-icon-btn-play:hover { background: #15803d; }
+        .pc-icon-btn-insert { background: #dc2626; border-color: #b91c1c; color: #ffffff; }
+        .pc-icon-btn-insert:hover { background: #991b1b; }
         .pc-icon-btn-del { background: #fee2e2; border-color: #fca5a5; color: #dc2626; }
         .pc-icon-btn-del:hover { background: #dc2626; color: #ffffff; }
+        .pc-insert-row td {
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #450a0a 100%) !important;
+            color: #ffffff !important;
+            padding: 14px 16px !important;
+            border-top: 2px solid #ef4444 !important;
+            border-bottom: 2px solid #ef4444 !important;
+        }
+        .pc-type-badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 5px;
+            font-size: 10px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .pc-type-breaking { background: #dc2626; color: #ffffff; }
+        .pc-type-live { background: #0284c7; color: #ffffff; }
+        .pc-type-commercial { background: #d97706; color: #ffffff; }
+        .pc-type-bumper { background: #7c3aed; color: #ffffff; }
+        .pc-type-program { background: rgba(15, 23, 42, 0.1); color: inherit; }
 
         /* Bottom "Tambahkan ke Channel 1" Dock */
         .pc-bottom-dock {
@@ -471,6 +494,17 @@
             editTitle: '',
             editType: 'program',
             editDuration: '04:00',
+            insertAfterId: null,
+            insertMode: 'file',
+            insertTitle: '',
+            insertType: 'breaking',
+            insertUrl: '',
+            insertDuration: '05:00',
+            insertPlayNow: false,
+            insertUploading: false,
+            insertPercent: 0,
+            insertStatus: '',
+            insertError: '',
             remainingSec: {{ (int) ($initialCurrent['remaining_seconds'] ?? 0) }},
             durationSec: {{ max(1, (int) ($initialCurrent['duration_seconds'] ?? 1)) }},
             init() {
@@ -656,6 +690,115 @@
                 if (!this.editingId) return;
                 await $wire.updateItemInline(this.editingId, this.editTitle, this.editType, this.editDuration);
                 this.editingId = null;
+            },
+            openInsertAfter(itemId) {
+                if (this.insertAfterId === itemId) {
+                    this.insertAfterId = null;
+                    return;
+                }
+                this.insertAfterId = itemId;
+                this.insertTitle = '';
+                this.insertUrl = '';
+                this.insertDuration = '05:00';
+                this.insertType = 'breaking';
+                this.insertPlayNow = false;
+                this.insertError = '';
+                this.insertStatus = '';
+                this.insertPercent = 0;
+            },
+            async handleInlineInsertFile(event, afterId) {
+                const file = event.target.files?.[0];
+                if (!file) return;
+
+                this.insertError = '';
+                const ext = (file.name.split('.').pop() || '').toLowerCase();
+                const allowed = ['mp4', 'webm', 'mov', 'mkv', 'ogv', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'ogg'];
+                if (!allowed.includes(ext)) {
+                    this.insertError = 'Format tidak didukung. Gunakan MP4, WebM, MOV, MKV, MP3, WAV, M4A, OGG.';
+                    event.target.value = '';
+                    return;
+                }
+                if (file.size > 1073741824) {
+                    this.insertError = 'Ukuran file melebihi 1 GB.';
+                    event.target.value = '';
+                    return;
+                }
+
+                this.insertUploading = true;
+                this.insertPercent = 0;
+                this.insertStatus = 'Membaca durasi ' + file.name + '...';
+
+                try {
+                    const detectedDuration = await this.detectLocalFileDuration(file);
+                    const chunkSize = 1024 * 1024;
+                    const totalChunks = Math.ceil(file.size / chunkSize);
+                    const uploadId = 'brk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+                    const csrfToken = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '{{ csrf_token() }}';
+                    let savedPath = null;
+
+                    for (let i = 0; i < totalChunks; i++) {
+                        const start = i * chunkSize;
+                        const end = Math.min(file.size, start + chunkSize);
+                        const formData = new FormData();
+                        formData.append('chunk', file.slice(start, end), file.name);
+                        formData.append('upload_id', uploadId);
+                        formData.append('chunk_index', String(i));
+                        formData.append('total_chunks', String(totalChunks));
+                        formData.append('file_name', file.name);
+                        formData.append('file_size', String(file.size));
+                        formData.append('directory', 'playout-media');
+
+                        const res = await fetch('{{ route('admin.upload-video-chunk') }}', {
+                            method: 'POST',
+                            headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                            body: formData,
+                        });
+                        const json = await res.json().catch(() => ({}));
+                        if (!res.ok || !json.ok) {
+                            throw new Error(json.message || 'Gagal mengunggah video sisipan.');
+                        }
+                        this.insertPercent = Math.round(((i + 1) / totalChunks) * 100);
+                        this.insertStatus = 'Mengunggah ' + file.name + ' — ' + this.insertPercent + '%';
+                        if (json.done && json.path) {
+                            savedPath = json.path;
+                        }
+                    }
+
+                    if (savedPath) {
+                        this.insertStatus = 'Menyisipkan ke tengah playlist...';
+                        await $wire.insertUploadedClipAfter(
+                            afterId,
+                            savedPath,
+                            file.name,
+                            detectedDuration,
+                            this.insertTitle,
+                            this.insertType,
+                            this.insertPlayNow
+                        );
+                        this.insertAfterId = null;
+                    }
+                } catch (err) {
+                    this.insertError = err.message || 'Gagal menyisipkan video.';
+                } finally {
+                    this.insertUploading = false;
+                    event.target.value = '';
+                }
+            },
+            async submitInlineInsertUrl(afterId) {
+                if (!String(this.insertUrl || '').trim()) {
+                    this.insertError = 'Masukkan URL video / link YouTube Live terlebih dahulu.';
+                    return;
+                }
+                this.insertError = '';
+                await $wire.insertUrlClipAfter(
+                    afterId,
+                    this.insertTitle,
+                    this.insertUrl,
+                    this.insertDuration,
+                    this.insertType,
+                    this.insertPlayNow
+                );
+                this.insertAfterId = null;
             }
         }"
     >
@@ -718,6 +861,19 @@
                         title="Deteksi durasi asli setiap file MP4/MP3 dan susun jam Masuk–Selesai WIT secara berurutan">
                         <span x-text="detecting ? '⏳ Mendeteksi Durasi...' : '⚡ Rapikan & Susun Jam Otomatis'"></span>
                     </button>
+                    @php
+                        $playingRowId = $items->firstWhere('status', 'playing')?->id ?? $items->first()?->id;
+                    @endphp
+                    @if ($playingRowId)
+                        <button
+                            type="button"
+                            @click="openInsertAfter({{ $playingRowId }})"
+                            class="pc-deck-btn"
+                            style="background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%); border-color: #991b1b; color: #ffffff;"
+                            title="Sisipkan Video Breaking News / Live Berita tepat setelah acara yang sedang tayang">
+                            🚨 Sisipkan Breaking / Live
+                        </button>
+                    @endif
                 </div>
 
                 <div class="pc-clock-group">
@@ -865,13 +1021,22 @@
                                     <template x-if="editingId === {{ $item->id }}">
                                         <select x-model="editType" class="pc-input" style="height:28px;padding:2px 6px;">
                                             <option value="program">Program</option>
-                                            <option value="commercial">Iklan</option>
-                                            <option value="bumper">Bumper</option>
                                             <option value="breaking">Breaking</option>
                                             <option value="live">Live</option>
+                                            <option value="commercial">Iklan</option>
+                                            <option value="bumper">Bumper</option>
                                         </select>
                                     </template>
-                                    <span x-show="editingId !== {{ $item->id }}" style="font-size:11px;font-weight:800;text-transform:uppercase;">
+                                    @php
+                                        $typeBadgeClass = match ($item->item_type) {
+                                            'breaking' => 'pc-type-breaking',
+                                            'live' => 'pc-type-live',
+                                            'commercial' => 'pc-type-commercial',
+                                            'bumper' => 'pc-type-bumper',
+                                            default => 'pc-type-program',
+                                        };
+                                    @endphp
+                                    <span x-show="editingId !== {{ $item->id }}" class="pc-type-badge {{ $typeBadgeClass }}">
                                         {{ $item->item_type }}
                                     </span>
                                 </td>
@@ -887,6 +1052,7 @@
                                         </template>
                                         <template x-if="editingId !== {{ $item->id }}">
                                             <div class="pc-row-actions">
+                                                <button type="button" @click="openInsertAfter({{ $item->id }})" class="pc-icon-btn pc-icon-btn-insert" title="Sisipkan Video Breaking News / Live Berita tepat setelah baris ini">＋</button>
                                                 <button type="button" wire:click="playItemNow({{ $item->id }})" class="pc-icon-btn pc-icon-btn-play" title="Putar Klip Ini Sekarang">▶</button>
                                                 <button type="button"
                                                     @click="startInlineEdit({{ $item->id }}, @js($item->title), @js($item->item_type), @js($durHms))"
@@ -897,6 +1063,95 @@
                                             </div>
                                         </template>
                                     </div>
+                                </td>
+                            </tr>
+
+                            {{-- Inline Mid-Playlist Insert Row (Breaking News / Live Berita Video Input right between items!) --}}
+                            <tr x-show="insertAfterId === {{ $item->id }}" x-cloak class="pc-insert-row" wire:key="pc-insert-{{ $item->id }}">
+                                <td colspan="8">
+                                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+                                        <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:900;color:#fca5a5;text-transform:uppercase;letter-spacing:0.05em;">
+                                            <span>🚨 SISIPKAN VIDEO BREAKING NEWS / LIVE BERITA</span>
+                                            <span style="color:#fde047;font-weight:700;text-transform:none;">(Tepat setelah: {{ $item->title }})</span>
+                                        </div>
+                                        <button type="button" @click="insertAfterId = null" class="pc-btn-sm" style="background:rgba(255,255,255,0.14);color:#ffffff;">
+                                            ✕ Tutup
+                                        </button>
+                                    </div>
+
+                                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+                                        <div class="pc-field" style="width: 145px;">
+                                            <label style="color:#cbd5e1;">Jenis Sisipan</label>
+                                            <select x-model="insertType" class="pc-input" style="background:#1e293b;color:#ffffff;border-color:#475569;">
+                                                <option value="breaking">🔴 Breaking News</option>
+                                                <option value="live">📡 Live Berita</option>
+                                                <option value="program">🎬 Program / Berita</option>
+                                                <option value="commercial">📺 Iklan / Promo</option>
+                                                <option value="bumper">✨ Bumper</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="pc-field" style="flex: 1 1 200px;">
+                                            <label style="color:#cbd5e1;">Judul Breaking / Live Berita (Opsional)</label>
+                                            <input type="text" x-model="insertTitle" class="pc-input" style="background:#1e293b;color:#ffffff;border-color:#475569;" placeholder="Contoh: BREAKING — Laporan Langsung Ambon">
+                                        </div>
+
+                                        <div style="display:flex;gap:4px;">
+                                            <button type="button" @click="insertMode = 'file'" class="pc-btn-sm"
+                                                :style="insertMode === 'file' ? 'height:34px;background:#ef4444;color:#ffffff;' : 'height:34px;background:#1e293b;color:#cbd5e1;border-color:#475569;'">
+                                                📤 Upload Video
+                                            </button>
+                                            <button type="button" @click="insertMode = 'url'" class="pc-btn-sm"
+                                                :style="insertMode === 'url' ? 'height:34px;background:#0284c7;color:#ffffff;' : 'height:34px;background:#1e293b;color:#cbd5e1;border-color:#475569;'">
+                                                🔗 URL / Live
+                                            </button>
+                                        </div>
+
+                                        <label class="pc-check" style="background:#1e293b;border-color:#ef4444;color:#fde047;">
+                                            <input type="checkbox" x-model="insertPlayNow">
+                                            <span>▶ Langsung Tayang (ON AIR)</span>
+                                        </label>
+                                    </div>
+
+                                    {{-- Mode A: Direct Video / Audio File Upload --}}
+                                    <div x-show="insertMode === 'file'" style="margin-top:10px;">
+                                        <div x-show="!insertUploading" style="position:relative;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 16px;border:2px dashed #f87171;border-radius:10px;background:rgba(239,68,68,0.14);cursor:pointer;">
+                                            <span style="font-size:13px;font-weight:800;color:#ffffff;">📤 Klik atau Tarik File Video Breaking News / Live (MP4, MOV, WebM, MKV, MP3 — Maks. 1 GB)</span>
+                                            <input
+                                                type="file"
+                                                accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/ogg,audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4,audio/aac,.mp4,.webm,.mov,.mkv,.ogv,.m4v,.mp3,.wav,.m4a,.aac,.ogg"
+                                                @change="handleInlineInsertFile($event, {{ $item->id }})"
+                                                style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;"
+                                            />
+                                        </div>
+
+                                        <div x-show="insertUploading" x-cloak style="padding:10px 14px;border-radius:8px;background:#020617;border:1px solid #ef4444;">
+                                            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#ffffff;">
+                                                <span x-text="insertStatus"></span>
+                                                <span x-text="insertPercent + '%'"></span>
+                                            </div>
+                                            <div class="pc-progress-track" style="margin-top:6px;">
+                                                <div class="pc-progress-fill" :style="'width:' + insertPercent + '%'"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Mode B: URL / YouTube Live / HLS --}}
+                                    <div x-show="insertMode === 'url'" x-cloak style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+                                        <div class="pc-field" style="flex: 2 1 280px;">
+                                            <label style="color:#cbd5e1;">URL Video / YouTube Live / HLS (.m3u8)</label>
+                                            <input type="text" x-model="insertUrl" class="pc-input" style="background:#1e293b;color:#ffffff;border-color:#475569;" placeholder="Tempel link YouTube Live, Video MP4, atau HLS .m3u8">
+                                        </div>
+                                        <div class="pc-field" style="width: 110px;">
+                                            <label style="color:#cbd5e1;">Durasi (MM:SS)</label>
+                                            <input type="text" x-model="insertDuration" class="pc-input pc-mono" style="background:#1e293b;color:#ffffff;border-color:#475569;" placeholder="05:00">
+                                        </div>
+                                        <button type="button" @click="submitInlineInsertUrl({{ $item->id }})" class="pc-btn-sm pc-btn-rose" style="height:34px;padding:0 16px;">
+                                            🚨 Sisipkan Sekarang
+                                        </button>
+                                    </div>
+
+                                    <div x-show="insertError" x-cloak style="margin-top:8px;font-size:12px;font-weight:700;color:#fca5a5;" x-text="insertError"></div>
                                 </td>
                             </tr>
                         @empty
