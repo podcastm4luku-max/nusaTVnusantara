@@ -135,11 +135,11 @@
         </div>
 
         {{-- Video Preview Box (Once Uploaded / Existing) --}}
-        <div x-show="previewUrl && !uploading" x-cloak class="overflow-hidden rounded-xl border border-gray-300 bg-black shadow-sm dark:border-gray-700">
-            <div class="flex items-center justify-between bg-gray-900 px-3.5 py-2 text-xs text-white">
+        <div x-show="previewUrl && !uploading" x-cloak class="overflow-hidden rounded-xl border border-gray-300 bg-black shadow-sm dark:border-gray-700" style="background:#020617;border:1px solid #334155;">
+            <div class="flex items-center justify-between px-3.5 py-2 text-xs text-white" style="background:#0f172a;color:#ffffff;">
                 <span class="truncate font-semibold" x-text="fileName || state"></span>
                 <div class="flex items-center gap-2 shrink-0">
-                    <label class="cursor-pointer rounded bg-white/15 px-2.5 py-1 text-[11px] font-bold hover:bg-white/25">
+                    <label class="cursor-pointer rounded px-2.5 py-1 text-[11px] font-bold" style="background:#334155;color:#ffffff;">
                         Ganti Video
                         <input
                             type="file"
@@ -149,13 +149,13 @@
                         />
                     </label>
                     <button type="button" @click="clearVideo()"
-                        class="rounded bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-500">
+                        class="rounded px-2.5 py-1 text-[11px] font-bold text-white" style="background:#e11d48;color:#ffffff;">
                         Hapus
                     </button>
                 </div>
             </div>
             <video controls preload="metadata" :src="previewUrl" class="aspect-video w-full bg-black object-contain"></video>
-            <div x-show="statusText" class="bg-emerald-950/90 px-3.5 py-1.5 text-xs font-semibold text-emerald-300" x-text="'✓ ' + statusText"></div>
+            <div x-show="statusText" class="px-3.5 py-1.5 text-xs font-semibold" style="background:#064e3b;color:#6ee7b7;" x-text="'✓ ' + statusText"></div>
         </div>
 
         {{-- Error Alert --}}
