@@ -61,15 +61,25 @@ class PlayoutPlaylistResource extends Resource
                 ->relationship()
                 ->orderColumn('sort_order')
                 ->collapsible()
+                ->itemLabel(function (array $state): string {
+                    $start = ! empty($state['scheduled_start']) ? substr((string) $state['scheduled_start'], 0, 5) : '--:--';
+                    $end = ! empty($state['scheduled_end']) ? '–' . substr((string) $state['scheduled_end'], 0, 5) : '';
+                    $title = $state['title'] ?? 'Acara Baru';
+                    $hasVideo = ! empty($state['video_file']) || ! empty($state['video_url']);
+
+                    return trim("{$start}{$end} WIT • {$title}" . ($hasVideo ? ' 🎬' : ''));
+                })
                 ->columns(3)
                 ->schema([
                     Forms\Components\TextInput::make('title')
                         ->label('Judul Acara / Segmen')
                         ->required(),
                     Forms\Components\Select::make('media_asset_id')
-                        ->label('File Media VPS')
+                        ->label('File Media VPS / Library')
                         ->relationship('mediaAsset', 'title')
-                        ->preload(),
+                        ->searchable()
+                        ->preload()
+                        ->helperText('Opsional: pilih dari Media Library atau unggah video langsung di bawah.'),
                     Forms\Components\Select::make('item_type')
                         ->label('Jenis')
                         ->options([
@@ -84,7 +94,8 @@ class PlayoutPlaylistResource extends Resource
                         ->label('Jam Mulai WIT')
                         ->required(),
                     Forms\Components\TimePicker::make('scheduled_end')
-                        ->label('Jam Selesai WIT'),
+                        ->label('Jam Selesai WIT')
+                        ->helperText('Kosongkan untuk otomatis hingga jam mulai acara berikutnya.'),
                     Forms\Components\Select::make('status')
                         ->options([
                             'waiting' => 'MENUNGGU',
@@ -94,6 +105,20 @@ class PlayoutPlaylistResource extends Resource
                             'skipped' => 'DILEWATI',
                         ])
                         ->default('waiting'),
+                    Forms\Components\ViewField::make('video_file')
+                        ->label('Upload Video Siaran (MP4 / WebM / MOV, Maks. 1 GB)')
+                        ->view('filament.forms.chunked-video-upload')
+                        ->viewData([
+                            'directory' => 'playout-media',
+                            'uploadPrompt' => 'Seret & Lepas video acara di sini atau',
+                        ])
+                        ->helperText('Video yang diunggah akan otomatis diputar di Player Website sesuai Jam Mulai–Selesai WIT.')
+                        ->columnSpanFull(),
+                    Forms\Components\TextInput::make('video_url')
+                        ->label('Atau URL Video (MP4 / HLS .m3u8 / YouTube)')
+                        ->placeholder('https://.../video.mp4 atau https://www.youtube.com/watch?v=...')
+                        ->helperText('Opsional jika video berasal dari tautan eksternal / YouTube (tidak perlu upload file di atas).')
+                        ->columnSpanFull(),
                 ])
                 ->columnSpanFull(),
         ]);
@@ -107,12 +132,17 @@ class PlayoutPlaylistResource extends Resource
                 Tables\Columns\TextColumn::make('name')->label('Nama Rundown')->weight('bold')->searchable(),
                 Tables\Columns\TextColumn::make('broadcast_date')->label('Tanggal')->date('d M Y'),
                 Tables\Columns\TextColumn::make('items_count')->label('Jumlah Slot')->counts('items'),
+                Tables\Columns\TextColumn::make('videos_ready')
+                    ->label('Video Siap')
+                    ->getStateUsing(fn (PlayoutPlaylist $record): string => $record->items()->with('mediaAsset')->get()->filter(fn ($i) => $i->has_video)->count() . ' video')
+                    ->badge()
+                    ->color('success'),
                 Tables\Columns\TextColumn::make('mode')->badge(),
                 Tables\Columns\IconColumn::make('is_loop')->label('Loop')->boolean(),
                 Tables\Columns\IconColumn::make('is_active')->label('Aktif')->boolean(),
             ])
             ->actions([
-                Tables\Actions\EditAction::make(),
+                Tables\Actions\EditAction::make()->modalWidth('5xl'),
                 Tables\Actions\DeleteAction::make(),
             ]);
     }

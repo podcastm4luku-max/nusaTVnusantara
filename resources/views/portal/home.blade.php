@@ -23,38 +23,90 @@
             </div>
 
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                {{-- Left 8 Columns: Live Streaming Stage Connected to Live Detik Ambon (Channel 1 HLS + Watch Viewer) --}}
+                {{-- Left 8 Columns: Live Streaming Stage Connected to Auto Playout + Channel 1 HLS + Watch Viewer --}}
                 <div class="lg:col-span-8"
                     x-data="nusaLivePlayer({
                         hlsUrl: @js($liveHlsUrl),
                         watchUrl: @js($liveStreamUrl),
                         streamKey: @js($liveStreamKey),
-                        hasNewsVideo: {{ $latestNewsVideo ? 'true' : 'false' }}
+                        hasNewsVideo: {{ $latestNewsVideo ? 'true' : 'false' }},
+                        playoutStatus: @js($live['playout_status']),
+                        currentPlayout: @js($live['current_playout_item'] ?? null),
+                        nextPlayout: @js($live['next_playout_item'] ?? null)
                     })"
                     x-init="init()">
                     <div class="overflow-hidden rounded-2xl border border-sky-300/25 bg-[#06122e] shadow-2xl shadow-blue-950/70 on-air-glow">
                         {{-- Player Top Broadcast Telemetry Bar --}}
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-blue-300/20 bg-gradient-to-r from-[#0e2d7a] via-[#133a99] to-[#0e2d7a] px-4 py-2.5">
-                            <div class="flex items-center gap-2.5">
-                                <span class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-[11px] font-black tracking-widest text-white uppercase shadow"
-                                    :class="streamOnline ? 'bg-[#e11d48]' : 'bg-[#e11d48]'">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#e11d48] px-2.5 py-0.5 text-[11px] font-black tracking-widest text-white uppercase shadow">
                                     <span class="h-1.5 w-1.5 rounded-full bg-white animate-ping"></span>
-                                    <span x-text="playerMode === 'news_video' ? 'VIDEO BERITA' : (streamOnline ? 'LIVE ON AIR' : 'LIVE')"></span>
+                                    <span x-text="playerMode === 'playout_video' ? 'PLAYOUT ON AIR' : (playerMode === 'news_video' ? 'VIDEO BERITA' : (streamOnline ? 'LIVE ON AIR' : 'LIVE'))">LIVE</span>
                                 </span>
-                                <span class="text-xs font-bold tracking-wide text-white uppercase" x-text="playerMode === 'news_video' ? '{{ addslashes($latestNewsVideo?->title ?? ($stationName . ' — VIDEO BERITA')) }}' : '{{ $stationName }} — SIARAN LANGSUNG'">
+                                <span class="truncate text-xs font-bold tracking-wide text-white uppercase"
+                                    x-text="playerMode === 'playout_video' && currentPlayout ? (currentPlayout.title + ' • ' + currentPlayout.time_range) : (playerMode === 'news_video' ? @js($latestNewsVideo?->title ?? ($stationName . ' — VIDEO BERITA')) : @js($stationName . ' — SIARAN LANGSUNG'))">
                                     {{ $stationName }} — SIARAN LANGSUNG
                                 </span>
                             </div>
-                            <div class="flex items-center gap-2 text-[11px]">
-                                <button @click="playerMode = (playerMode === 'watch_embed' ? (streamOnline ? 'hls' : 'poster') : 'watch_embed')" type="button"
+                            <div class="flex items-center gap-2 text-[11px] shrink-0">
+                                <template x-if="playerMode === 'playout_video' && remainingText">
+                                    <span class="hidden rounded-md bg-black/35 px-2 py-1 font-mono text-[10px] font-bold text-amber-300 sm:inline"
+                                        x-text="'Sisa ' + remainingText"></span>
+                                </template>
+                                <template x-if="currentPlayout && currentPlayout.has_video && playerMode !== 'playout_video'">
+                                    <button @click="switchToPlayout()" type="button"
+                                        class="rounded-md border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1 font-bold text-emerald-200 hover:bg-emerald-500/30">
+                                        ▶ Playout
+                                    </button>
+                                </template>
+                                <button @click="togglePlayerSource()" type="button"
                                     class="rounded-md border border-blue-300/30 bg-white/10 px-2.5 py-1 font-semibold text-white hover:bg-white/20">
-                                    <span x-text="playerMode === 'watch_embed' ? 'Mode Studio' : 'Player Live'"></span>
+                                    <span x-text="playerMode === 'watch_embed' ? 'Mode Playout' : 'Player Live'"></span>
                                 </button>
                             </div>
                         </div>
 
                         {{-- 16:9 Broadcast Viewport --}}
                         <div class="relative aspect-video w-full bg-[#040c21]">
+                            {{-- Scheduled Auto Playout Video (Plays automatically according to WIT schedule!) --}}
+                            <template x-if="playerMode === 'playout_video'">
+                                <div class="relative h-full w-full bg-black">
+                                    <template x-if="activePlayoutVideoType === 'youtube' || activePlayoutVideoType === 'iframe'">
+                                        <iframe
+                                            :src="activePlayoutEmbedUrl"
+                                            class="h-full w-full border-0"
+                                            allow="autoplay; fullscreen; picture-in-picture"
+                                            allowfullscreen
+                                            title="Playout Terjadwal {{ $stationName }}">
+                                        </iframe>
+                                    </template>
+                                    <template x-if="activePlayoutVideoType !== 'youtube' && activePlayoutVideoType !== 'iframe'">
+                                        <video
+                                            x-ref="playoutVideo"
+                                            controls
+                                            autoplay
+                                            playsinline
+                                            :muted="isMuted"
+                                            @ended="onPlayoutVideoEnded()"
+                                            @volumechange="isMuted = $event.target.muted"
+                                            poster="{{ asset('images/tv/studio-hero.jpg') }}"
+                                            class="h-full w-full bg-black object-contain">
+                                            Browser Anda tidak mendukung pemutar video HTML5.
+                                        </video>
+                                    </template>
+
+                                    {{-- Floating Unmute Prompt for Autoplay --}}
+                                    <button
+                                        x-show="isMuted && activePlayoutVideoType !== 'youtube' && activePlayoutVideoType !== 'iframe'"
+                                        x-cloak
+                                        @click="unmutePlayout()"
+                                        type="button"
+                                        class="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-extrabold text-amber-300 border border-amber-400/50 shadow-lg hover:bg-amber-400 hover:text-[#081a4b] transition">
+                                        🔊 Aktifkan Suara
+                                    </button>
+                                </div>
+                            </template>
+
                             {{-- Live HLS Video (Auto-plays when Channel 1 ch1-live-2026 is ONLINE from OBS/vMix!) --}}
                             <template x-if="playerMode === 'hls'">
                                 <video x-ref="hlsVideo" controls autoplay muted playsinline poster="{{ asset('images/tv/studio-hero.jpg') }}" class="h-full w-full bg-black object-contain"></video>
@@ -81,22 +133,30 @@
                                 </template>
                             @endif
 
-                            {{-- Studio Broadcast Standby View (Shown cleanly when Channel 1 is OFFLINE) --}}
+                            {{-- Studio Broadcast Standby View (Shown cleanly when Channel 1 is OFFLINE & waiting for scheduled video) --}}
                             <template x-if="playerMode === 'poster'">
                                 <div class="relative h-full w-full">
                                     <img src="{{ asset('images/tv/studio-hero.jpg') }}" alt="Studio {{ $stationName }}" class="h-full w-full object-cover opacity-90">
                                     <div class="absolute inset-0 bg-gradient-to-t from-[#091c4d] via-[#0b225c]/30 to-transparent"></div>
                                     <div class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
                                         <span class="rounded-full bg-[#e11d48] px-3.5 py-1 text-xs font-black tracking-widest uppercase shadow-lg">LIVE ON AIR 24 JAM</span>
-                                        <h2 class="mt-3 font-display text-2xl font-bold text-white sm:text-3xl">
+                                        <h2 class="mt-3 font-display text-2xl font-bold text-white sm:text-3xl"
+                                            x-text="currentPlayout ? currentPlayout.title : @js($live['on_air']?->program_name ?? 'Saksikan Siaran Kami')">
                                             {{ $live['on_air']?->program_name ?? 'Saksikan Siaran Kami' }}
                                         </h2>
                                         <p class="mt-1.5 max-w-lg text-sm text-blue-100">
                                             {{ $live['on_air']?->notes ?? 'Berita terkini, dialog publik, dan informasi dari Maluku untuk Indonesia.' }}
                                         </p>
+                                        <template x-if="nextPlayout && nextPlayout.has_video">
+                                            <div class="mt-2.5 inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-emerald-950/80 px-4 py-1.5 text-xs font-bold text-emerald-200 border border-emerald-400/40 shadow">
+                                                <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                                <span x-text="'Video Terjadwal Berikutnya: ' + nextPlayout.title + ' (' + nextPlayout.time_range + ')'"></span>
+                                                <span x-show="countdownText" class="rounded bg-amber-400 px-2 py-0.5 font-mono text-[11px] font-black text-[#081a4b]" x-text="'Mulai ' + countdownText"></span>
+                                            </div>
+                                        </template>
                                         <div class="mt-2 inline-flex items-center gap-2 rounded-full bg-black/45 px-3 py-1 font-mono text-[11px] text-sky-200 border border-white/15">
                                             <span class="h-2 w-2 rounded-full" :class="streamOnline ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'"></span>
-                                            <span x-text="streamOnline ? 'Siaran Channel 1 Aktif (' + streamKey + ')' : 'Menunggu sinyal Channel 1 (' + streamKey + ') • Auto-cek 12 dtk'"></span>
+                                            <span x-text="streamOnline ? 'Siaran Channel 1 Aktif (' + streamKey + ')' : 'Auto Playout Sinkron Jam WIT • Auto-cek sinyal'"></span>
                                         </div>
                                         <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
                                             <button @click="openLiveWatch()" type="button"
@@ -104,7 +164,7 @@
                                                 ▶ TONTON LIVE STREAMING
                                             </button>
                                             @if ($latestNewsVideo)
-                                                <button @click="playerMode = 'news_video'" type="button"
+                                                <button @click="switchToNewsVideo()" type="button"
                                                     class="inline-flex items-center gap-2 rounded-full bg-amber-400 px-6 py-3 text-sm font-extrabold tracking-wider text-[#081a4b] uppercase shadow-xl hover:bg-amber-300 transition">
                                                     ▶ PUTAR VIDEO BERITA
                                                 </button>
@@ -131,7 +191,16 @@
                     </div>
                 </div>
 
-                {{-- Right 4 Columns: Live EPG Card (ON AIR + COMING UP + Rundown — Auto-Synced with Admin DB every 15s) --}}
+                {{-- Right 4 Columns: Live EPG Card (ON AIR + COMING UP + Rundown — Auto-Synced with Admin DB every 10s) --}}
+                @php
+                    $initialScheduleRows = $live['schedule']->map(fn ($row) => [
+                        'id' => $row['slot']->id,
+                        'program_name' => $row['slot']->program_name,
+                        'time_range' => $row['slot']->time_range_label,
+                        'status' => $row['status'],
+                        'has_video' => (bool) ($row['slot']->has_video ?? false),
+                    ])->values();
+                @endphp
                 <div class="flex flex-col gap-4 lg:col-span-4"
                     x-data="nusaLiveSync({
                         onAirTitle: @js($live['emergency_live'] ? 'LIVE STUDIO AMBON' : ($live['on_air']?->program_name ?? 'Detik News')),
@@ -141,7 +210,8 @@
                         nextUpTime: @js($live['next_up']?->time_range_label ?? 'Segera'),
                         playoutMode: @js($live['playout_mode']),
                         playoutStatus: @js($live['playout_status']),
-                        emergencyLive: {{ $live['emergency_live'] ? 'true' : 'false' }}
+                        emergencyLive: {{ $live['emergency_live'] ? 'true' : 'false' }},
+                        schedule: @js($initialScheduleRows)
                     })"
                     x-init="init()">
                     {{-- SEDANG TAYANG (ON AIR) Card --}}
@@ -183,24 +253,23 @@
                             <a href="{{ route('schedule') }}" class="text-[11px] font-bold text-amber-300 hover:underline">Lihat 24 Jam →</a>
                         </div>
                         <div class="max-h-56 space-y-2 overflow-y-auto pr-1 scrollbar-thin">
-                            @foreach ($live['schedule'] as $row)
-                                @php $slot = $row['slot']; @endphp
-                                <div class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs {{ $row['status'] === 'on_air' ? 'bg-[#e11d48]/30 border border-rose-400/60' : ($row['status'] === 'next' ? 'bg-amber-400/15 border border-amber-300/45' : 'bg-white/[0.06]') }}">
+                            <template x-for="row in schedule" :key="row.id + '-' + row.time_range">
+                                <div class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs"
+                                    :class="row.status === 'on_air' ? 'bg-[#e11d48]/30 border border-rose-400/60' : (row.status === 'next' ? 'bg-amber-400/15 border border-amber-300/45' : 'bg-white/[0.06]')">
                                     <div class="min-w-0">
-                                        <div class="truncate font-bold {{ $row['status'] === 'on_air' ? 'text-white' : ($row['status'] === 'completed' ? 'text-blue-200/50' : 'text-blue-50') }}">
-                                            {{ $slot->program_name }}
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="truncate font-bold"
+                                                :class="row.status === 'on_air' ? 'text-white' : (row.status === 'completed' ? 'text-blue-200/50' : 'text-blue-50')"
+                                                x-text="row.program_name"></span>
+                                            <span x-show="row.has_video" class="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[8px] font-black text-emerald-300 uppercase border border-emerald-400/30">VIDEO</span>
                                         </div>
-                                        <div class="font-mono text-[10px] text-sky-200/80">{{ $slot->time_range_label }}</div>
+                                        <div class="font-mono text-[10px] text-sky-200/80" x-text="row.time_range"></div>
                                     </div>
-                                    @if ($row['status'] === 'on_air')
-                                        <span class="shrink-0 rounded bg-[#e11d48] px-1.5 py-0.5 text-[9px] font-black text-white uppercase">LIVE</span>
-                                    @elseif ($row['status'] === 'next')
-                                        <span class="shrink-0 rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-[#081a4b] uppercase">NEXT</span>
-                                    @elseif ($row['status'] === 'completed')
-                                        <span class="shrink-0 text-[9px] font-semibold text-blue-200/50 uppercase">SELESAI</span>
-                                    @endif
+                                    <span x-show="row.status === 'on_air'" class="shrink-0 rounded bg-[#e11d48] px-1.5 py-0.5 text-[9px] font-black text-white uppercase">LIVE</span>
+                                    <span x-show="row.status === 'next'" class="shrink-0 rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-[#081a4b] uppercase">NEXT</span>
+                                    <span x-show="row.status === 'completed'" class="shrink-0 text-[9px] font-semibold text-blue-200/50 uppercase">SELESAI</span>
                                 </div>
-                            @endforeach
+                            </template>
                         </div>
                     </div>
                 </div>

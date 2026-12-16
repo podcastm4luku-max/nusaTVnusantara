@@ -49,14 +49,18 @@ class MediaAssetResource extends Resource
                 ->preload(),
 
             Forms\Components\TextInput::make('vps_path')
-                ->label('Path File di VPS Auto Playout')
+                ->label('Path File di VPS Auto Playout (Opsional)')
                 ->placeholder('/opt/detik-ambon-playout/media/video.mp4')
-                ->required()
+                ->helperText('Otomatis terisi jika dikosongkan. Unggah file video di bawah agar bisa langsung diputar di Player Website.')
                 ->columnSpanFull(),
 
-            Forms\Components\FileUpload::make('file_path')
-                ->label('Upload Preview Video (Opsional)')
-                ->directory('playout-media')
+            Forms\Components\ViewField::make('file_path')
+                ->label('Upload File Video Siaran (MP4 / WebM / MOV, Maks. 1 GB)')
+                ->view('filament.forms.chunked-video-upload')
+                ->viewData([
+                    'directory' => 'playout-media',
+                    'uploadPrompt' => 'Seret & Lepas video materi siaran di sini atau',
+                ])
                 ->columnSpanFull(),
 
             Forms\Components\TextInput::make('duration_seconds')
@@ -93,6 +97,12 @@ class MediaAssetResource extends Resource
                 Tables\Columns\TextColumn::make('title')->label('Judul Materi')->searchable()->weight('bold'),
                 Tables\Columns\TextColumn::make('asset_type')->label('Jenis')->badge(),
                 Tables\Columns\TextColumn::make('vps_path')->label('Path VPS')->fontFamily('mono')->limit(38),
+                Tables\Columns\IconColumn::make('has_playable_video')
+                    ->label('Video')
+                    ->boolean()
+                    ->trueIcon('heroicon-o-video-camera')
+                    ->falseIcon('heroicon-o-minus')
+                    ->trueColor('success'),
                 Tables\Columns\TextColumn::make('duration_formatted')->label('Durasi'),
                 Tables\Columns\TextColumn::make('status')->badge()->color(fn (string $state) => $state === 'ready' ? 'success' : 'warning'),
             ])

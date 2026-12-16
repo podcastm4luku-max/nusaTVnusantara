@@ -220,6 +220,7 @@ class NusaTvPortalTest extends TestCase
         $this->assertSame(4096, filesize($fullPath));
 
         @unlink($fullPath);
+        @unlink(public_path('storage/' . $savedPath));
     }
 
     public function test_admin_database_changes_sync_immediately_to_homepage(): void
@@ -252,5 +253,126 @@ class NusaTvPortalTest extends TestCase
 
         $this->get('/live')->assertOk();
         $this->assertSame(2, (int) \App\Models\PageVisit::query()->sum('views_count'));
+    }
+
+    public function test_playout_playlist_with_videos_syncs_to_player_and_wit_schedule(): void
+    {
+        $nowWit = \Carbon\Carbon::create(2026, 12, 16, 14, 15, 0, 'Asia/Jayapura');
+        \Carbon\Carbon::setTestNow($nowWit);
+
+        try {
+            $playlist = \App\Models\PlayoutPlaylist::query()->create([
+                'name' => 'Rundown Siaran Siang 16 Des',
+                'broadcast_date' => '2026-12-16',
+                'mode' => 'auto',
+                'is_loop' => true,
+                'is_active' => true,
+                'status' => 'scheduled',
+            ]);
+
+            $item1 = \App\Models\PlayoutItem::query()->create([
+                'playout_playlist_id' => $playlist->id,
+                'title' => 'Detik News Siang Spesial',
+                'item_type' => 'program',
+                'scheduled_start' => '14:00:00',
+                'scheduled_end' => '15:00:00',
+                'video_file' => 'playout-media/detik-news-siang.mp4',
+                'sort_order' => 1,
+                'status' => 'waiting',
+            ]);
+
+            $item2 = \App\Models\PlayoutItem::query()->create([
+                'playout_playlist_id' => $playlist->id,
+                'title' => 'Dialog Maluku Sore',
+                'item_type' => 'program',
+                'scheduled_start' => '15:00:00',
+                'scheduled_end' => '16:00:00',
+                'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                'sort_order' => 2,
+                'status' => 'waiting',
+            ]);
+
+            // Old seeded playlists should automatically become inactive
+            $this->assertSame(1, \App\Models\PlayoutPlaylist::query()->where('is_active', true)->count());
+
+            // Verify API returns current scheduled video with exact elapsed time (15 minutes = 900 seconds)
+            $this->getJson('/api/broadcast/live-status')
+                ->assertOk()
+                ->assertJsonPath('on_air.program_name', 'Detik News Siang Spesial')
+                ->assertJsonPath('next_up.program_name', 'Dialog Maluku Sore')
+                ->assertJsonPath('current_playout_item.id', $item1->id)
+                ->assertJsonPath('current_playout_item.has_video', true)
+                ->assertJsonPath('current_playout_item.video_type', 'mp4')
+                ->assertJsonPath('current_playout_item.elapsed_seconds', 900)
+                ->assertJsonPath('current_playout_item.remaining_seconds', 2700)
+                ->assertJsonPath('next_playout_item.id', $item2->id)
+                ->assertJsonPath('next_playout_item.video_type', 'youtube')
+                ->assertJsonPath('next_playout_item.starts_in_seconds', 2700);
+
+            // Verify public pages embed the scheduled playout video and schedule
+            $this->get('/')
+                ->assertOk()
+                ->assertSee('detik-news-siang.mp4', false)
+                ->assertSee('Detik News Siang Spesial', false);
+
+            $this->get('/live')
+                ->assertOk()
+                ->assertSee('detik-news-siang.mp4', false)
+                ->assertSee('Rundown Siaran Siang 16 Des', false);
+
+            $this->get('/jadwal-siaran')
+                ->assertOk()
+                ->assertSee('PLAYOUT PLAYLIST AKTIF HARI INI', false)
+                ->assertSee('Detik News Siang Spesial', false)
+                ->assertSee('Dialog Maluku Sore', false);
+
+            // Verify automatic transition at 15:05:00 WIT -> item2 becomes ON AIR
+            \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 16, 15, 5, 0, 'Asia/Jayapura'));
+
+            $this->getJson('/api/broadcast/live-status')
+                ->assertOk()
+                ->assertJsonPath('on_air.program_name', 'Dialog Maluku Sore')
+                ->assertJsonPath('current_playout_item.id', $item2->id)
+                ->assertJsonPath('current_playout_item.video_type', 'youtube')
+                ->assertJsonPath('current_playout_item.elapsed_seconds', 300);
+
+            // Verify Control Room renders the playing video cleanly
+            $admin = User::query()->where('email', 'admin@detikambon.com')->firstOrFail();
+            $this->actingAs($admin)
+                ->get('/admin/control-room')
+                ->assertOk()
+                ->assertSee('Dialog Maluku Sore', false)
+                ->assertSee('youtube.com/embed/dQw4w9WgXcQ', false);
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+    }
+
+    public function test_chunked_video_upload_supports_playout_media_directory(): void
+    {
+        $admin = User::query()->where('email', 'admin@detikambon.com')->firstOrFail();
+        $chunk = \Illuminate\Http\UploadedFile::fake()->createWithContent('acara.mp4', str_repeat('X', 2048));
+
+        $res = $this->actingAs($admin)
+            ->postJson('/admin/upload-video-chunk', [
+                'chunk' => $chunk,
+                'upload_id' => 'playout_' . uniqid(),
+                'chunk_index' => 0,
+                'total_chunks' => 1,
+                'file_name' => 'berita-siang.mp4',
+                'file_size' => 2048,
+                'directory' => 'playout-media',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('done', true);
+
+        $savedPath = $res->json('path');
+        $this->assertStringStartsWith('playout-media/', $savedPath);
+
+        $fullPath = storage_path('app/public/' . $savedPath);
+        $this->assertFileExists($fullPath);
+        @unlink($fullPath);
+        @unlink(public_path('storage/' . $savedPath));
     }
 }

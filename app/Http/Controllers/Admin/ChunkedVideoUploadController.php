@@ -23,7 +23,7 @@ class ChunkedVideoUploadController extends Controller
             'total_chunks' => ['required', 'integer', 'min:1', 'max:2048'],
             'file_name' => ['required', 'string', 'max:255'],
             'file_size' => ['required', 'integer', 'min:1', 'max:' . self::MAX_FILE_BYTES],
-            'directory' => ['nullable', 'string', 'in:news-videos,videos'],
+            'directory' => ['nullable', 'string', 'in:news-videos,videos,playout-media'],
         ]);
 
         $originalName = (string) $request->input('file_name');
@@ -95,13 +95,23 @@ class ChunkedVideoUploadController extends Controller
 
         File::move($tmpFile, $finalAbsolutePath);
 
+        // If public/storage is a real directory instead of a symlink (common on Windows / cPanel),
+        // mirror the uploaded video so /storage/... serves it immediately without 404.
+        $publicStorageRoot = public_path('storage');
+        $appStoragePublic = storage_path('app/public');
+        if (is_dir($publicStorageRoot) && realpath($publicStorageRoot) !== realpath($appStoragePublic)) {
+            $mirrorDir = $publicStorageRoot . DIRECTORY_SEPARATOR . $targetDir;
+            File::ensureDirectoryExists($mirrorDir);
+            File::copy($finalAbsolutePath, $mirrorDir . DIRECTORY_SEPARATOR . $finalFileName);
+        }
+
         $relativePath = $targetDir . '/' . $finalFileName;
 
         return response()->json([
             'ok' => true,
             'done' => true,
             'path' => $relativePath,
-            'url' => asset('storage/' . $relativePath),
+            'url' => '/storage/' . $relativePath,
             'filename' => $originalName,
             'size' => filesize($finalAbsolutePath),
         ]);

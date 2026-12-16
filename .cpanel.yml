@@ -5,3 +5,5 @@ deployment:
     - /bin/mkdir -p $DEPLOYPATH
     - /bin/cp -R * $DEPLOYPATH/
     - /bin/cp -f .htaccess $DEPLOYPATH/.htaccess 2>/dev/null || true
+    - cd $DEPLOYPATH && (php artisan migrate --force 2>/dev/null || /usr/local/bin/ea-php83 artisan migrate --force 2>/dev/null || /usr/local/bin/ea-php82 artisan migrate --force 2>/dev/null || true)
+    - cd $DEPLOYPATH && (php artisan optimize:clear 2>/dev/null || /usr/local/bin/ea-php83 artisan optimize:clear 2>/dev/null || /usr/local/bin/ea-php82 artisan optimize:clear 2>/dev/null || true)

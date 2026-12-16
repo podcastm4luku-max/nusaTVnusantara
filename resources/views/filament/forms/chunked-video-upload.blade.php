@@ -61,7 +61,7 @@
                         formData.append('total_chunks', String(totalChunks));
                         formData.append('file_name', file.name);
                         formData.append('file_size', String(file.size));
-                        formData.append('directory', 'news-videos');
+                        formData.append('directory', @js($directory ?? 'news-videos'));
 
                         const res = await fetch('{{ route('admin.upload-video-chunk') }}', {
                             method: 'POST',
@@ -109,7 +109,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z"/>
             </svg>
             <p class="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">
-                Seret &amp; Lepas video berita di sini atau <span class="font-bold text-primary-600 underline">Pilih File Video</span>
+                {{ $uploadPrompt ?? 'Seret & Lepas video berita di sini atau' }} <span class="font-bold text-primary-600 underline">Pilih File Video</span>
             </p>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                 MP4, WebM, MOV, MKV • Kapasitas hingga 1 GB (Upload bertahap otomatis)

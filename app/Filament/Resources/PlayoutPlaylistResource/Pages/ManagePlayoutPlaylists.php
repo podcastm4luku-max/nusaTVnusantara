@@ -12,6 +12,6 @@ class ManagePlayoutPlaylists extends ManageRecords
 
     protected function getHeaderActions(): array
     {
-        return [Actions\CreateAction::make()->label('Buat Playlist Baru')];
+        return [Actions\CreateAction::make()->label('Buat Playlist Baru')->modalWidth('5xl')];
     }
 }

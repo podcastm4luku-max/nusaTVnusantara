@@ -59,20 +59,87 @@
                 </a>
             </div>
 
+            {{-- Active Playout Playlist Today (Synced with Admin Playout Playlist & Video Player) --}}
+            @if ($selectedDay === $todayKey && ! empty($live['active_playlist']) && $live['schedule']->isNotEmpty())
+                <div class="mt-6 overflow-hidden rounded-2xl border border-emerald-400/35 bg-broadcast-900/90 shadow-xl">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-emerald-950/50 px-6 py-4">
+                        <div>
+                            <div class="inline-flex items-center gap-2 text-[10px] font-extrabold tracking-widest text-emerald-300 uppercase">
+                                <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                PLAYOUT PLAYLIST AKTIF HARI INI • SINKRON PLAYER WEBSITE
+                            </div>
+                            <h2 class="mt-1 font-display text-lg font-bold text-white">
+                                {{ $live['active_playlist']->name }}
+                            </h2>
+                        </div>
+                        <a href="{{ route('live') }}" class="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-extrabold text-slate-950 uppercase hover:bg-emerald-400 transition">
+                            ▶ Buka Player Playout
+                        </a>
+                    </div>
+
+                    <div class="divide-y divide-white/10">
+                        @foreach ($live['schedule'] as $row)
+                            @php $slot = $row['slot']; @endphp
+                            <div class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between {{ $row['status'] === 'on_air' ? 'bg-crimson-600/20' : ($row['status'] === 'next' ? 'bg-gold-400/10' : 'hover:bg-white/[0.03]') }}">
+                                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
+                                    <div class="w-40 shrink-0 font-mono text-sm font-bold {{ $row['status'] === 'on_air' ? 'text-gold-400' : 'text-emerald-300' }}">
+                                        {{ $slot->time_range_label }}
+                                    </div>
+                                    <div>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="font-display text-base font-bold text-white">{{ $slot->program_name }}</span>
+                                            @if (! empty($slot->has_video))
+                                                <span class="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300 uppercase border border-emerald-400/40">
+                                                    🎬 Video Siap Putar
+                                                </span>
+                                            @endif
+                                        </div>
+                                        @if (! empty($slot->notes))
+                                            <p class="mt-0.5 text-xs text-slate-400">{{ $slot->notes }}</p>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                <div class="shrink-0">
+                                    @if ($row['status'] === 'on_air')
+                                        <a href="{{ route('live') }}" class="inline-flex items-center gap-2 rounded-full bg-crimson-600 px-3.5 py-1.5 text-[11px] font-black tracking-wider text-white uppercase shadow-lg shadow-crimson-600/35">
+                                            <span class="h-2 w-2 rounded-full bg-white animate-pulse"></span>
+                                            ON AIR • TONTON
+                                        </a>
+                                    @elseif ($row['status'] === 'next')
+                                        <span class="inline-flex rounded-full border border-gold-400/40 bg-gold-400/15 px-3 py-1 text-[11px] font-bold text-gold-400 uppercase">
+                                            COMING UP
+                                        </span>
+                                    @elseif ($row['status'] === 'completed')
+                                        <span class="inline-flex rounded-full bg-white/5 px-3 py-1 text-[11px] font-semibold text-slate-500 uppercase">
+                                            SELESAI
+                                        </span>
+                                    @else
+                                        <span class="inline-flex rounded-full bg-white/5 px-3 py-1 text-[11px] font-semibold text-slate-300 uppercase">
+                                            TERJADWAL
+                                        </span>
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
             {{-- 24-Hour Schedule Table --}}
             <div class="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-broadcast-900/80 shadow-xl">
                 <div class="border-b border-white/10 bg-broadcast-950/90 px-6 py-4">
                     <h2 class="font-display text-lg font-bold text-white">
                         Susunan Acara Hari {{ $days[$selectedDay] }} (05.00 – 05.00 WIT)
                     </h2>
-                    <p class="text-xs text-slate-400">Menampilkan 20 blok siaran harian termasuk program khusus hari {{ $days[$selectedDay] }}.</p>
+                    <p class="text-xs text-slate-400">Menampilkan {{ $daySchedule->count() }} blok siaran harian termasuk program khusus hari {{ $days[$selectedDay] }}.</p>
                 </div>
 
                 <div class="divide-y divide-white/10">
                     @php
                         $statusLookup = [];
                         if ($selectedDay === $todayKey) {
-                            foreach ($live['schedule'] as $row) {
+                            foreach (($live['broadcast_schedule'] ?? $live['schedule']) as $row) {
                                 $statusLookup[$row['slot']->id] = $row['status'];
                             }
                         }

@@ -38,12 +38,14 @@ class PlayoutApiController extends Controller
     {
         $live = $this->scheduleService->getLiveStatus();
         $breaking = BreakingNews::query()->active()->limit(10)->get(['id', 'label', 'content', 'link_url']);
+        $playlist = $live['active_playlist'] ?? null;
 
         return response()->json([
             'station' => BroadcastSetting::getValue('station_name', 'NUSA TV Indonesia'),
             'subtitle' => BroadcastSetting::getValue('station_subtitle', 'Media Digital Detik Ambon'),
             'tagline' => BroadcastSetting::getValue('station_tagline', 'INFORMASI • INSPIRASI • SUARA MALUKU'),
             'timezone' => 'WIT (Asia/Jayapura)',
+            'server_epoch' => $live['now_wit']->timestamp,
             'server_time_wit' => $live['now_wit']->format('H:i:s'),
             'server_date_wit' => $live['now_wit']->translatedFormat('l, d F Y'),
             'live_url' => $live['live_url'],
@@ -51,17 +53,38 @@ class PlayoutApiController extends Controller
             'live_stream_key' => BroadcastSetting::getValue('live_stream_key', 'ch1-live-2026'),
             'playout_status' => $live['playout_status'],
             'playout_mode' => $live['playout_mode'],
+            'playout_loop' => $live['playout_loop'] ?? true,
             'emergency_live' => $live['emergency_live'],
+            'playout_playlist' => $playlist ? [
+                'id' => $playlist->id,
+                'name' => $playlist->name,
+                'broadcast_date' => $playlist->broadcast_date?->toDateString(),
+                'mode' => $playlist->mode,
+                'is_loop' => $playlist->is_loop,
+                'status' => $playlist->status,
+            ] : null,
+            'current_playout_item' => $live['current_playout_item'] ?? null,
+            'next_playout_item' => $live['next_playout_item'] ?? null,
             'on_air' => $live['on_air'] ? [
                 'program_name' => $live['on_air']->program_name,
                 'time_range' => $live['on_air']->time_range_label,
                 'episode_title' => $live['on_air']->episode_title,
                 'notes' => $live['on_air']->notes,
+                'has_video' => (bool) ($live['on_air']->has_video ?? false),
             ] : null,
             'next_up' => $live['next_up'] ? [
                 'program_name' => $live['next_up']->program_name,
                 'time_range' => $live['next_up']->time_range_label,
+                'has_video' => (bool) ($live['next_up']->has_video ?? false),
             ] : null,
+            'schedule' => $live['schedule']->map(fn (array $row) => [
+                'id' => $row['slot']->id,
+                'program_name' => $row['slot']->program_name,
+                'time_range' => $row['slot']->time_range_label,
+                'status' => $row['status'],
+                'has_video' => (bool) ($row['slot']->has_video ?? false),
+                'item_type' => $row['slot']->item_type ?? 'program',
+            ])->values(),
             'breaking_news' => $breaking,
         ]);
     }
@@ -126,6 +149,10 @@ class PlayoutApiController extends Controller
                 'duration_seconds' => $item->duration_seconds,
                 'status' => $item->status,
                 'vps_path' => $item->mediaAsset?->vps_path,
+                'video_file' => $item->video_file ?: $item->mediaAsset?->file_path,
+                'video_url' => $item->playable_video_url,
+                'video_type' => $item->playable_video_type,
+                'has_video' => $item->has_video,
                 'resolution' => $item->mediaAsset?->resolution ?? '1920x1080',
                 'bitrate_kbps' => $item->mediaAsset?->bitrate_kbps ?? 4000,
             ])->values(),

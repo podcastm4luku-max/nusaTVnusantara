@@ -23,6 +23,29 @@ class PlayoutPlaylist extends Model
         'is_active' => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $playlist): void {
+            if (! $playlist->is_active) {
+                return;
+            }
+
+            self::query()
+                ->where('id', '!=', $playlist->id)
+                ->where('is_active', true)
+                ->update(['is_active' => false]);
+
+            BroadcastSetting::setValue('playout_mode', strtoupper((string) ($playlist->mode ?: 'auto')), 'playout');
+            BroadcastSetting::setValue('playout_loop', $playlist->is_loop ? '1' : '0', 'playout');
+
+            if ($playlist->status === 'paused') {
+                BroadcastSetting::setValue('playout_status', 'PAUSED', 'playout');
+            } elseif (in_array($playlist->status, ['playing', 'scheduled'], true)) {
+                BroadcastSetting::setValue('playout_status', 'PLAY', 'playout');
+            }
+        });
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(PlayoutItem::class)->orderBy('sort_order')->orderBy('scheduled_start');

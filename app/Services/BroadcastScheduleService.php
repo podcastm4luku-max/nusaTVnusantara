@@ -69,23 +69,225 @@ class BroadcastScheduleService
         })->values();
     }
 
-    protected function buildScheduleRowFromPlayoutItem(PlayoutItem $item): object
+    protected function buildScheduleRowFromPlayoutItem(PlayoutItem $item, ?string $resolvedEnd = null): object
     {
         $start = substr((string) $item->scheduled_start, 0, 5);
-        $end = $item->scheduled_end
-            ? substr((string) $item->scheduled_end, 0, 5)
-            : Carbon::createFromFormat('H:i', $start ?: '00:00')->addSeconds((int) $item->duration_seconds)->format('H:i');
+        $endRaw = $resolvedEnd ?: $item->scheduled_end;
+        $end = $endRaw
+            ? substr((string) $endRaw, 0, 5)
+            : Carbon::createFromFormat('H:i', $start ?: '00:00')->addSeconds(max(60, (int) ($item->duration_seconds ?: 3600)))->format('H:i');
 
         return (object) [
             'id' => $item->id,
             'program_name' => $item->title,
             'start_time' => $item->scheduled_start,
-            'end_time' => $item->scheduled_end,
+            'end_time' => $endRaw ?: ($end . ':00'),
             'time_range_label' => str_replace(':', '.', $start) . '–' . str_replace(':', '.', $end) . ' WIT',
             'episode_title' => $item->item_type !== 'program' ? strtoupper($item->item_type) : null,
             'notes' => $item->tvProgram?->tagline ?: ($item->mediaAsset?->notes ?: 'Siaran otomatis NUSA TV Indonesia sesuai rundown Control Room.'),
             'tvProgram' => $item->tvProgram,
+            'tv_program_id' => $item->tv_program_id,
             'is_special' => $item->item_type !== 'program',
+            'item_type' => $item->item_type,
+            'has_video' => $item->has_video,
+            'video_url' => $item->playable_video_url,
+            'video_type' => $item->playable_video_type,
+            'video_label' => $item->video_label,
+        ];
+    }
+
+    /**
+     * Evaluate active PlayoutPlaylist against current WIT time (or MANUAL status)
+     * and return exact on-air item, next item, elapsed/remaining seconds, and rundown rows.
+     */
+    protected function evaluatePlayoutPlaylist(PlayoutPlaylist $playlist, Carbon $now, string $playoutMode): array
+    {
+        $items = $playlist->items->values();
+        $count = $items->count();
+        $nowSec = ($now->hour * 3600) + ($now->minute * 60) + $now->second;
+        $nowBroadcastSec = (($now->hour < 5 ? $now->hour + 24 : $now->hour) * 3600) + ($now->minute * 60) + $now->second;
+
+        $meta = [];
+        for ($i = 0; $i < $count; $i++) {
+            /** @var PlayoutItem $item */
+            $item = $items[$i];
+            $startSec = PlayoutItem::timeToSeconds((string) $item->scheduled_start);
+
+            if (filled($item->scheduled_end)) {
+                $endRaw = (string) $item->scheduled_end;
+                $endSec = PlayoutItem::timeToSeconds($endRaw);
+            } elseif ($i + 1 < $count && filled($items[$i + 1]->scheduled_start)) {
+                $endRaw = (string) $items[$i + 1]->scheduled_start;
+                $endSec = PlayoutItem::timeToSeconds($endRaw);
+            } else {
+                $durFallback = max(60, (int) ($item->duration_seconds ?: 3600));
+                $endSec = ($startSec + $durFallback) % 86400;
+                $endRaw = sprintf('%02d:%02d:%02d', intdiv($endSec, 3600), intdiv($endSec % 3600, 60), $endSec % 60);
+            }
+
+            $durationSec = $endSec > $startSec ? ($endSec - $startSec) : (($endSec + 86400) - $startSec);
+            if ($durationSec <= 0) {
+                $durationSec = max(60, (int) ($item->duration_seconds ?: 3600));
+            }
+
+            $startH = intdiv($startSec, 3600);
+            $startM = intdiv($startSec % 3600, 60);
+            $startS = $startSec % 60;
+            $startBroadcastSec = (($startH < 5 ? $startH + 24 : $startH) * 3600) + ($startM * 60) + $startS;
+            $endBroadcastSec = $startBroadcastSec + $durationSec;
+
+            $meta[$i] = [
+                'item' => $item,
+                'start_sec' => $startSec,
+                'end_sec' => $endSec,
+                'end_raw' => $endRaw,
+                'duration_sec' => $durationSec,
+                'start_bsec' => $startBroadcastSec,
+                'end_bsec' => $endBroadcastSec,
+                'status' => 'waiting',
+                'elapsed_sec' => 0,
+                'remaining_sec' => $durationSec,
+                'starts_in_sec' => ($startSec - $nowSec + 86400) % 86400,
+            ];
+        }
+
+        $onAirIdx = null;
+        $nextIdx = null;
+
+        if ($playoutMode === 'MANUAL') {
+            foreach ($meta as $idx => &$m) {
+                $item = $m['item'];
+                $m['status'] = match ($item->status) {
+                    'playing' => 'on_air',
+                    'next' => 'next',
+                    'completed', 'skipped' => 'completed',
+                    default => 'waiting',
+                };
+                if ($m['status'] === 'on_air' && $onAirIdx === null) {
+                    $onAirIdx = $idx;
+                    $elapsed = $item->actual_started_at
+                        ? max(0, (int) $item->actual_started_at->diffInSeconds($now, false))
+                        : 0;
+                    $m['elapsed_sec'] = $elapsed;
+                    $m['remaining_sec'] = max(0, $m['duration_sec'] - $elapsed);
+                } elseif ($m['status'] === 'next' && $nextIdx === null) {
+                    $nextIdx = $idx;
+                }
+            }
+            unset($m);
+        } else {
+            // AUTO mode: exact WIT schedule window check (accurate to the second, supports midnight crossover)
+            foreach ($meta as $idx => &$m) {
+                $elapsed = ($nowSec - $m['start_sec'] + 86400) % 86400;
+                if ($onAirIdx === null && $elapsed < $m['duration_sec']) {
+                    $m['status'] = 'on_air';
+                    $m['elapsed_sec'] = $elapsed;
+                    $m['remaining_sec'] = max(0, $m['duration_sec'] - $elapsed);
+                    $onAirIdx = $idx;
+                } elseif ($nowBroadcastSec >= $m['end_bsec']) {
+                    $m['status'] = 'completed';
+                } else {
+                    $m['status'] = 'waiting';
+                }
+            }
+            unset($m);
+
+            if ($onAirIdx !== null) {
+                // Next item is the following item in order (or wrap if loop enabled)
+                if ($onAirIdx + 1 < $count) {
+                    $nextIdx = $onAirIdx + 1;
+                } elseif ($playlist->is_loop && $count > 1) {
+                    $nextIdx = 0;
+                }
+            } elseif ($count > 0) {
+                // Find nearest upcoming item by starts_in_sec
+                $bestWait = PHP_INT_MAX;
+                foreach ($meta as $idx => $m) {
+                    if ($m['starts_in_sec'] > 0 && $m['starts_in_sec'] < $bestWait) {
+                        $bestWait = $m['starts_in_sec'];
+                        $nextIdx = $idx;
+                    }
+                }
+                if ($nextIdx === null) {
+                    $nextIdx = 0;
+                }
+            }
+
+            if ($nextIdx !== null && $nextIdx !== $onAirIdx) {
+                $meta[$nextIdx]['status'] = 'next';
+            }
+
+            // Persist synchronized statuses quietly to playout_items table
+            foreach ($meta as $m) {
+                $desiredDb = match ($m['status']) {
+                    'on_air' => 'playing',
+                    'next' => 'next',
+                    'completed' => 'completed',
+                    default => 'waiting',
+                };
+                if ($m['item']->status !== $desiredDb) {
+                    $m['item']->status = $desiredDb;
+                    if ($desiredDb === 'playing' && ! $m['item']->actual_started_at) {
+                        $m['item']->actual_started_at = $now;
+                    }
+                    $m['item']->saveQuietly();
+                }
+            }
+        }
+
+        $annotated = collect();
+        $onAirSlot = null;
+        $nextUpSlot = null;
+        $currentPlayoutItem = null;
+        $nextPlayoutItem = null;
+
+        foreach ($meta as $idx => $m) {
+            /** @var PlayoutItem $item */
+            $item = $m['item'];
+            $slotObj = $this->buildScheduleRowFromPlayoutItem($item, $m['end_raw']);
+
+            $payload = [
+                'id' => $item->id,
+                'title' => $item->title,
+                'item_type' => $item->item_type,
+                'scheduled_start' => $item->scheduled_start,
+                'scheduled_end' => $m['end_raw'],
+                'time_range' => $slotObj->time_range_label,
+                'duration_seconds' => $m['duration_sec'],
+                'elapsed_seconds' => $m['elapsed_sec'],
+                'remaining_seconds' => $m['remaining_sec'],
+                'starts_in_seconds' => $m['starts_in_sec'],
+                'video_url' => $item->playable_video_url,
+                'video_type' => $item->playable_video_type,
+                'has_video' => $item->has_video,
+                'video_label' => $item->video_label,
+                'is_loop' => (bool) $playlist->is_loop,
+            ];
+
+            if ($idx === $onAirIdx) {
+                $onAirSlot = $slotObj;
+                $currentPlayoutItem = $payload;
+            }
+            if ($idx === $nextIdx) {
+                $nextUpSlot = $slotObj;
+                $nextPlayoutItem = $payload;
+            }
+
+            $annotated->push([
+                'slot' => $slotObj,
+                'status' => $m['status'],
+                'start_bm' => intdiv($m['start_bsec'], 60),
+                'end_bm' => intdiv($m['end_bsec'], 60),
+                'playout_item' => $payload,
+            ]);
+        }
+
+        return [
+            'on_air' => $onAirSlot,
+            'next_up' => $nextUpSlot,
+            'schedule' => $annotated,
+            'current_playout_item' => $currentPlayoutItem,
+            'next_playout_item' => $nextPlayoutItem,
         ];
     }
 
@@ -100,58 +302,22 @@ class BroadcastScheduleService
         $emergencyLive = BroadcastSetting::getValue('emergency_live', '0') === '1';
         $playoutStatus = BroadcastSetting::getValue('playout_status', 'PLAY');
         $playoutMode = strtoupper((string) BroadcastSetting::getValue('playout_mode', 'AUTO'));
+        $playoutLoop = BroadcastSetting::getValue('playout_loop', '1') === '1';
         $liveUrl = BroadcastSetting::getValue('live_stream_url', 'https://www.youtube.com/@detikambon-q8l/streams');
 
-        // If Admin switched Control Room to MANUAL mode and has an active Playlist, follow Admin's Playout Rundown directly!
         $activePlaylist = $this->getActivePlayoutPlaylist();
-        if ($playoutMode === 'MANUAL' && $activePlaylist && $activePlaylist->items->isNotEmpty()) {
-            $annotated = collect();
-            $onAir = null;
-            $nextUp = null;
+        $playoutEval = ($activePlaylist && $activePlaylist->items->isNotEmpty())
+            ? $this->evaluatePlayoutPlaylist($activePlaylist, $now, $playoutMode)
+            : null;
 
-            foreach ($activePlaylist->items as $item) {
-                $slotObj = $this->buildScheduleRowFromPlayoutItem($item);
-                $status = match ($item->status) {
-                    'playing' => 'on_air',
-                    'next' => 'next',
-                    'completed', 'skipped' => 'completed',
-                    default => 'waiting',
-                };
-                if ($status === 'on_air') {
-                    $onAir = $slotObj;
-                } elseif ($status === 'next' && ! $nextUp) {
-                    $nextUp = $slotObj;
-                }
-
-                $annotated->push([
-                    'slot' => $slotObj,
-                    'status' => $status,
-                    'start_bm' => 0,
-                    'end_bm' => 0,
-                ]);
-            }
-
-            return [
-                'now_wit' => $now,
-                'day_key' => $dayKey,
-                'on_air' => $onAir,
-                'next_up' => $nextUp,
-                'schedule' => $annotated,
-                'emergency_live' => $emergencyLive,
-                'playout_status' => $emergencyLive ? 'EMERGENCY LIVE' : $playoutStatus,
-                'playout_mode' => $playoutMode,
-                'live_url' => $liveUrl,
-            ];
-        }
-
-        // AUTO mode: compute exact WIT slot from Admin's BroadcastSchedule table
+        // Compute fallback 24-hour BroadcastSchedule table for EPG / days without playlist coverage
         $schedule = $this->getScheduleForDay($dayKey);
         $currentMinutes = ($now->hour * 60) + $now->minute;
         $currentBroadcastMinutes = $now->hour < 5 ? ($now->hour + 24) * 60 + $now->minute : $currentMinutes;
 
-        $onAir = null;
-        $nextUp = null;
-        $annotated = collect();
+        $fallbackOnAir = null;
+        $fallbackNextUp = null;
+        $fallbackAnnotated = collect();
 
         foreach ($schedule as $slot) {
             $startH = (int) substr((string) $slot->start_time, 0, 2);
@@ -168,12 +334,12 @@ class BroadcastScheduleService
             $status = 'waiting';
             if ($currentBroadcastMinutes >= $startBm && $currentBroadcastMinutes < $endBm) {
                 $status = 'on_air';
-                $onAir = $slot;
+                $fallbackOnAir = $slot;
             } elseif ($currentBroadcastMinutes >= $endBm) {
                 $status = 'completed';
             }
 
-            $annotated->push([
+            $fallbackAnnotated->push([
                 'slot' => $slot,
                 'status' => $status,
                 'start_bm' => $startBm,
@@ -181,98 +347,60 @@ class BroadcastScheduleService
             ]);
         }
 
-        $onAirIndex = $annotated->search(fn ($row) => $row['status'] === 'on_air');
+        $onAirIndex = $fallbackAnnotated->search(fn ($row) => $row['status'] === 'on_air');
         if ($onAirIndex !== false) {
-            $nextIndex = ($onAirIndex + 1) % max(1, $annotated->count());
-            if ($annotated->has($nextIndex)) {
-                $row = $annotated->get($nextIndex);
+            $nextIndex = ($onAirIndex + 1) % max(1, $fallbackAnnotated->count());
+            if ($fallbackAnnotated->has($nextIndex)) {
+                $row = $fallbackAnnotated->get($nextIndex);
                 $row['status'] = 'next';
-                $annotated->put($nextIndex, $row);
-                $nextUp = $row['slot'];
+                $fallbackAnnotated->put($nextIndex, $row);
+                $fallbackNextUp = $row['slot'];
             }
-        } elseif ($annotated->isNotEmpty()) {
-            $firstWaiting = $annotated->search(fn ($row) => $row['status'] === 'waiting');
+        } elseif ($fallbackAnnotated->isNotEmpty()) {
+            $firstWaiting = $fallbackAnnotated->search(fn ($row) => $row['status'] === 'waiting');
             if ($firstWaiting !== false) {
-                $row = $annotated->get($firstWaiting);
+                $row = $fallbackAnnotated->get($firstWaiting);
                 $row['status'] = 'next';
-                $annotated->put($firstWaiting, $row);
-                $nextUp = $row['slot'];
+                $fallbackAnnotated->put($firstWaiting, $row);
+                $fallbackNextUp = $row['slot'];
             }
         }
 
-        // Keep active PlayoutPlaylist item statuses synchronized with current WIT time when in AUTO mode
-        if ($activePlaylist && $onAir && $playoutMode === 'AUTO') {
-            $this->syncPlayoutItemsWithTime($activePlaylist, $currentBroadcastMinutes);
+        if ($playoutEval !== null) {
+            return [
+                'now_wit' => $now,
+                'day_key' => $dayKey,
+                'on_air' => $playoutEval['on_air'] ?? $fallbackOnAir,
+                'next_up' => $playoutEval['next_up'] ?? $fallbackNextUp,
+                'schedule' => $playoutEval['schedule'],
+                'broadcast_schedule' => $fallbackAnnotated,
+                'active_playlist' => $activePlaylist,
+                'current_playout_item' => $playoutEval['current_playout_item'],
+                'next_playout_item' => $playoutEval['next_playout_item'],
+                'emergency_live' => $emergencyLive,
+                'playout_status' => $emergencyLive ? 'EMERGENCY LIVE' : $playoutStatus,
+                'playout_mode' => $playoutMode,
+                'playout_loop' => $playoutLoop,
+                'live_url' => $liveUrl,
+            ];
         }
 
         return [
             'now_wit' => $now,
             'day_key' => $dayKey,
-            'on_air' => $onAir,
-            'next_up' => $nextUp,
-            'schedule' => $annotated,
+            'on_air' => $fallbackOnAir,
+            'next_up' => $fallbackNextUp,
+            'schedule' => $fallbackAnnotated,
+            'broadcast_schedule' => $fallbackAnnotated,
+            'active_playlist' => $activePlaylist,
+            'current_playout_item' => null,
+            'next_playout_item' => null,
             'emergency_live' => $emergencyLive,
             'playout_status' => $emergencyLive ? 'EMERGENCY LIVE' : $playoutStatus,
             'playout_mode' => $playoutMode,
+            'playout_loop' => $playoutLoop,
             'live_url' => $liveUrl,
         ];
-    }
-
-    protected function syncPlayoutItemsWithTime(PlayoutPlaylist $playlist, int $currentBroadcastMinutes): void
-    {
-        $items = $playlist->items;
-        if ($items->isEmpty()) {
-            return;
-        }
-
-        $playingId = null;
-        $nextId = null;
-        $statuses = [];
-
-        foreach ($items as $item) {
-            $startH = (int) substr((string) $item->scheduled_start, 0, 2);
-            $startM = (int) substr((string) $item->scheduled_start, 3, 2);
-            $endStr = $item->scheduled_end ?: '00:00:00';
-            $endH = (int) substr((string) $endStr, 0, 2);
-            $endM = (int) substr((string) $endStr, 3, 2);
-
-            $startBm = ($startH < 5 ? $startH + 24 : $startH) * 60 + $startM;
-            $endBm = ($endH <= 5 ? $endH + 24 : $endH) * 60 + $endM;
-            if ($endBm <= $startBm) {
-                $endBm += 60;
-            }
-
-            if ($currentBroadcastMinutes >= $startBm && $currentBroadcastMinutes < $endBm) {
-                $statuses[$item->id] = 'playing';
-                $playingId = $item->id;
-            } elseif ($currentBroadcastMinutes >= $endBm) {
-                $statuses[$item->id] = 'completed';
-            } else {
-                $statuses[$item->id] = 'waiting';
-            }
-        }
-
-        if ($playingId !== null) {
-            $found = false;
-            foreach ($items as $item) {
-                if ($found && $statuses[$item->id] === 'waiting') {
-                    $statuses[$item->id] = 'next';
-                    $nextId = $item->id;
-                    break;
-                }
-                if ($item->id === $playingId) {
-                    $found = true;
-                }
-            }
-        }
-
-        foreach ($items as $item) {
-            $desired = $statuses[$item->id] ?? 'waiting';
-            if ($item->status !== $desired) {
-                $item->status = $desired;
-                $item->saveQuietly();
-            }
-        }
     }
 
     public function getActivePlayoutPlaylist(): ?PlayoutPlaylist
@@ -281,6 +409,7 @@ class BroadcastScheduleService
             ->with(['items.mediaAsset', 'items.tvProgram'])
             ->where('is_active', true)
             ->orderByDesc('broadcast_date')
+            ->orderByDesc('id')
             ->first();
     }
 

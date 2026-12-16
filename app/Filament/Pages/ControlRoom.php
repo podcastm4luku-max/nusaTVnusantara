@@ -46,6 +46,7 @@ class ControlRoom extends Page
             'items' => $items,
             'playingItem' => $playingItem,
             'nextItem' => $nextItem,
+            'currentPlayoutItem' => $live['current_playout_item'] ?? null,
             'recentLogs' => $recentLogs,
             'playoutLoop' => BroadcastSetting::getValue('playout_loop', '1') === '1',
             'srtHost' => BroadcastSetting::getValue('vps_srt_host', '0.0.0.0'),
@@ -299,7 +300,9 @@ class ControlRoom extends Page
         PlayoutPlaylist::query()->where('id', '!=', $playlist->id)->update(['is_active' => false]);
         $playlist->items()->delete();
 
-        foreach ($live['schedule'] as $idx => $row) {
+        $sourceSchedule = $live['broadcast_schedule'] ?? $live['schedule'];
+
+        foreach ($sourceSchedule as $idx => $row) {
             $slot = $row['slot'];
             $statusMap = [
                 'on_air' => 'playing',

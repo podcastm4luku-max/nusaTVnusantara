@@ -7,6 +7,8 @@
 !/storage/app/chunk-tmp/.gitkeep
 /storage/app/public/news-videos/*
 !/storage/app/public/news-videos/.gitkeep
+/storage/app/public/playout-media/*
+!/storage/app/public/playout-media/.gitkeep
 /database/database.sqlite
 /vendor
 .env

@@ -104,12 +104,33 @@
                         </a>
                     </div>
                     <div class="relative aspect-video bg-black">
-                        <iframe
-                            src="{{ $live['live_url'] }}"
-                            class="h-full w-full"
-                            allow="autoplay; fullscreen"
-                            allowfullscreen>
-                        </iframe>
+                        @if ($playingItem && $playingItem->has_video && ! $live['emergency_live'] && $live['playout_status'] !== 'PAUSED')
+                            @if (in_array($playingItem->playable_video_type, ['youtube', 'iframe'], true))
+                                <iframe
+                                    src="{{ $playingItem->playable_video_url }}"
+                                    class="h-full w-full border-0"
+                                    allow="autoplay; fullscreen"
+                                    allowfullscreen>
+                                </iframe>
+                            @else
+                                <video
+                                    controls
+                                    autoplay
+                                    muted
+                                    playsinline
+                                    loop
+                                    src="{{ $playingItem->playable_video_url }}"
+                                    class="h-full w-full bg-black object-contain">
+                                </video>
+                            @endif
+                        @else
+                            <iframe
+                                src="{{ $live['live_url'] }}"
+                                class="h-full w-full"
+                                allow="autoplay; fullscreen"
+                                allowfullscreen>
+                            </iframe>
+                        @endif
                     </div>
                     <div class="grid grid-cols-2 gap-3 border-t border-slate-800 bg-slate-900/90 p-4">
                         <div>
@@ -211,8 +232,8 @@
                                             <div class="font-bold text-white">{{ $item->title }}</div>
                                             <div class="text-[11px] text-slate-400 uppercase">{{ $item->item_type }} • {{ gmdate('H:i:s', (int) $item->duration_seconds) }}</div>
                                         </td>
-                                        <td class="px-4 py-3 font-mono text-[11px] text-slate-400">
-                                            {{ $item->mediaAsset?->vps_path ? basename($item->mediaAsset->vps_path) : 'auto-stream' }}
+                                        <td class="px-4 py-3 font-mono text-[11px] {{ $item->has_video ? 'text-emerald-400 font-semibold' : 'text-slate-400' }}">
+                                            {{ $item->has_video ? '🎬 ' . \Illuminate\Support\Str::limit($item->video_label, 28) : ($item->mediaAsset?->vps_path ? basename($item->mediaAsset->vps_path) : 'auto-stream') }}
                                         </td>
                                         <td class="whitespace-nowrap px-4 py-3 text-right">
                                             @if ($item->status === 'playing')
