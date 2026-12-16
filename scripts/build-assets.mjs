@@ -78,6 +78,7 @@ window.nusaLivePlayer = function (config) {
         streamKey: config.streamKey || 'ch1-live-2026',
         hasNewsVideo: Boolean(config.hasNewsVideo),
         encoderOnline: Boolean(config.encoderOnline),
+        tvFullscreen: Boolean(config.tvFullscreen),
         playoutStatus: initialStatus,
         currentPlayout: initialPlayout,
         nextPlayout: initialNext,
@@ -89,7 +90,7 @@ window.nusaLivePlayer = function (config) {
             ? 'playout_video'
             : (hasUpcomingPlayoutVideo ? 'poster' : (config.hasNewsVideo ? 'news_video' : 'poster')),
         manualOverride: false,
-        isMuted: true,
+        isMuted: !Boolean(config.tvFullscreen),
         streamOnline: false,
         checking: false,
         syncing: false,
@@ -333,6 +334,24 @@ window.nusaLivePlayer = function (config) {
                     }
                 }
             });
+        },
+
+        handleTvTap() {
+            const video = this.$refs.playoutVideo || this.$refs.hlsVideo;
+            if (video) {
+                this.isMuted = false;
+                video.muted = false;
+                video.volume = 1;
+                video.play().catch(() => {});
+            }
+        },
+
+        toggleTvFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen?.().catch(() => {});
+            } else {
+                document.exitFullscreen?.().catch(() => {});
+            }
         },
 
         unmutePlayout() {

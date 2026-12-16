@@ -62,8 +62,10 @@ class NusaTvPortalTest extends TestCase
         $this->get('/live')
             ->assertOk()
             ->assertDontSee('https://www.youtube.com/@detikambon', false)
-            ->assertDontSee('Buka Server Live Asli', false)
-            ->assertSee('LIVE STREAMING ON AIR', false);
+            ->assertDontSee('Auto Playout Rundown', false)
+            ->assertDontSee('Tayangan Ulang Terbaru', false)
+            ->assertDontSee('Siaran Langsung NUSA TV', false)
+            ->assertSee('tvFullscreen: true', false);
 
         $this->getJson('/api/broadcast/live-status')
             ->assertOk()
@@ -327,7 +329,7 @@ class NusaTvPortalTest extends TestCase
             $this->get('/live')
                 ->assertOk()
                 ->assertSee('detik-news-siang.mp4', false)
-                ->assertSee('Rundown Siaran Siang 16 Des', false);
+                ->assertDontSee('Auto Playout Rundown', false);
 
             $this->get('/jadwal-siaran')
                 ->assertOk()
