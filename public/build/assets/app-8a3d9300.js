@@ -54,7 +54,10 @@ window.nusaLivePlayer = function (config) {
         activePlayoutItemId: canAutoPlayPlayout ? initialPlayout.id : null,
         activePlayoutVideoUrl: canAutoPlayPlayout ? initialPlayout.video_url : '',
         activePlayoutVideoType: canAutoPlayPlayout ? initialPlayout.video_type : null,
-        activePlayoutEmbedUrl: '',
+        activePlayoutEmbedUrl: canAutoPlayPlayout && (initialPlayout.video_type === 'youtube' || initialPlayout.video_type === 'iframe')
+            ? initialPlayout.video_url
+            : '',
+        pendingSeekItemId: canAutoPlayPlayout ? initialPlayout.id : null,
         playerMode: canAutoPlayPlayout
             ? 'playout_video'
             : (hasUpcomingPlayoutVideo ? 'poster' : (config.hasNewsVideo ? 'news_video' : 'poster')),
@@ -218,13 +221,66 @@ window.nusaLivePlayer = function (config) {
             return url;
         },
 
+        getActiveMediaEl() {
+            return this.$refs.playoutVideoEl
+                || this.$refs.playoutAudioEl
+                || this.$refs.playoutHlsEl
+                || this.$refs.hlsVideo
+                || null;
+        },
+
+        onPlayoutMediaLoaded(el) {
+            if (!el || !this.currentPlayout) return;
+            if (this.pendingSeekItemId === this.currentPlayout.id) {
+                this.pendingSeekItemId = null;
+                const elapsed = Math.max(0, Number(this.currentPlayout.elapsed_seconds || 0));
+                const dur = el.duration;
+                if (Number.isFinite(dur) && dur > 1) {
+                    let targetTime = 0;
+                    if (elapsed < dur - 1) {
+                        targetTime = elapsed;
+                    } else if (this.currentPlayout.is_loop) {
+                        targetTime = elapsed % dur;
+                    }
+                    if (targetTime > 0.5) {
+                        try { el.currentTime = targetTime; } catch (e) {}
+                    }
+                }
+            }
+            this.tryPlayMediaEl(el);
+        },
+
+        onPlayoutMediaCanPlay(el) {
+            if (!el) return;
+            if (el.paused) {
+                this.tryPlayMediaEl(el);
+            }
+        },
+
+        tryPlayMediaEl(el) {
+            if (!el) return;
+            el.muted = this.isMuted;
+            const p = el.play();
+            if (p && typeof p.catch === 'function') {
+                p.catch(() => {
+                    el.muted = true;
+                    this.isMuted = true;
+                    el.play().catch(() => {});
+                });
+            }
+        },
+
         mountPlayoutVideo(item, seekToSchedule = true) {
             if (!item || !item.video_url) return;
             this.destroyPlayoutHls();
 
+            const prevUrl = this.activePlayoutVideoUrl;
+            const prevType = this.activePlayoutVideoType;
+
             this.activePlayoutItemId = item.id;
             this.activePlayoutVideoUrl = item.video_url;
             this.activePlayoutVideoType = item.video_type || 'mp4';
+            this.pendingSeekItemId = seekToSchedule ? item.id : null;
 
             if (this.activePlayoutVideoType === 'youtube' || this.activePlayoutVideoType === 'iframe') {
                 this.activePlayoutEmbedUrl = this.buildEmbedUrl(item);
@@ -233,56 +289,40 @@ window.nusaLivePlayer = function (config) {
 
             this.activePlayoutEmbedUrl = '';
 
-            this.$nextTick(() => {
-                const video = this.$refs.playoutVideo;
-                if (!video) return;
-
+            const attachHlsOrReload = () => {
                 if (this.activePlayoutVideoType === 'hls') {
+                    const video = this.$refs.playoutHlsEl;
+                    if (!video) return;
                     if (window.Hls && window.Hls.isSupported()) {
                         const hls = new window.Hls({ lowLatencyMode: true, maxBufferLength: 15 });
                         hls.loadSource(item.video_url);
                         hls.attachMedia(video);
-                        hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-                            video.muted = this.isMuted;
-                            video.play().catch(() => {
-                                video.muted = true;
-                                this.isMuted = true;
-                                video.play().catch(() => {});
-                            });
-                        });
+                        hls.on(window.Hls.Events.MANIFEST_PARSED, () => this.tryPlayMediaEl(video));
                         this.playoutHlsInstance = hls;
                     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
                         video.src = item.video_url;
-                        video.muted = this.isMuted;
-                        video.play().catch(() => {});
+                        this.tryPlayMediaEl(video);
                     }
                     return;
                 }
 
-                const onLoadedMeta = () => {
-                    video.removeEventListener('loadedmetadata', onLoadedMeta);
-                    const elapsed = Math.max(0, Number(item.elapsed_seconds || 0));
-                    const dur = video.duration;
-                    if (seekToSchedule && Number.isFinite(dur) && dur > 1) {
-                        let targetTime = 0;
-                        if (elapsed < dur - 1) {
-                            targetTime = elapsed;
-                        } else if (item.is_loop) {
-                            targetTime = elapsed % dur;
-                        }
-                        try { video.currentTime = targetTime; } catch (e) {}
-                    }
-                    video.muted = this.isMuted;
-                    video.play().catch(() => {
-                        video.muted = true;
-                        this.isMuted = true;
-                        video.play().catch(() => {});
-                    });
-                };
+                const el = this.activePlayoutVideoType === 'audio'
+                    ? this.$refs.playoutAudioEl
+                    : this.$refs.playoutVideoEl;
+                if (!el) return;
 
-                video.addEventListener('loadedmetadata', onLoadedMeta);
-                video.src = item.video_url;
-                video.load();
+                if (prevType === this.activePlayoutVideoType && prevUrl !== item.video_url) {
+                    el.src = item.video_url;
+                    el.load();
+                } else if (el.readyState >= 1) {
+                    this.onPlayoutMediaLoaded(el);
+                }
+            };
+
+            this.$nextTick(() => {
+                attachHlsOrReload();
+                // Double-tick safety net in case nested templates just finished mounting
+                setTimeout(attachHlsOrReload, 80);
             });
         },
 
@@ -296,22 +336,22 @@ window.nusaLivePlayer = function (config) {
                     this.currentPlayout.is_loop &&
                     this.playoutStatus !== 'PAUSED'
                 ) {
-                    const video = this.$refs.playoutVideo;
-                    if (video) {
-                        try { video.currentTime = 0; } catch (e) {}
-                        video.play().catch(() => {});
+                    const el = this.getActiveMediaEl();
+                    if (el) {
+                        try { el.currentTime = 0; } catch (e) {}
+                        this.tryPlayMediaEl(el);
                     }
                 }
             });
         },
 
         handleTvTap() {
-            const video = this.$refs.playoutVideo || this.$refs.hlsVideo;
-            if (video) {
+            const el = this.getActiveMediaEl();
+            if (el) {
                 this.isMuted = false;
-                video.muted = false;
-                video.volume = 1;
-                video.play().catch(() => {});
+                el.muted = false;
+                el.volume = 1;
+                el.play().catch(() => {});
             }
         },
 
@@ -325,11 +365,11 @@ window.nusaLivePlayer = function (config) {
 
         unmutePlayout() {
             this.isMuted = false;
-            const video = this.$refs.playoutVideo || this.$refs.hlsVideo;
-            if (video) {
-                video.muted = false;
-                video.volume = 1;
-                video.play().catch(() => {});
+            const el = this.getActiveMediaEl();
+            if (el) {
+                el.muted = false;
+                el.volume = 1;
+                el.play().catch(() => {});
             }
         },
 

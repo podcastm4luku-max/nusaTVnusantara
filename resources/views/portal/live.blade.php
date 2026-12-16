@@ -37,46 +37,65 @@
         })"
         x-init="init()">
 
-        {{-- 1. Scheduled Auto Playout (Video / Audio / YouTube Embed) — Pure Fullscreen, Zero Text --}}
-        <template x-if="playerMode === 'playout_video'">
-            <div class="h-full w-full bg-black">
-                <template x-if="activePlayoutVideoType === 'youtube' || activePlayoutVideoType === 'iframe'">
-                    <iframe
-                        :src="activePlayoutEmbedUrl"
-                        class="h-full w-full border-0"
-                        allow="autoplay; fullscreen; picture-in-picture"
-                        allowfullscreen>
-                    </iframe>
-                </template>
+        {{-- 1A. Scheduled Auto Playout: YouTube / Iframe — Pure Fullscreen --}}
+        <template x-if="playerMode === 'playout_video' && (activePlayoutVideoType === 'youtube' || activePlayoutVideoType === 'iframe')">
+            <iframe
+                :src="activePlayoutEmbedUrl"
+                class="h-full w-full border-0"
+                allow="autoplay; fullscreen; picture-in-picture"
+                allowfullscreen>
+            </iframe>
+        </template>
 
-                <template x-if="activePlayoutVideoType === 'audio'">
-                    <div class="relative h-full w-full bg-black">
-                        <img src="{{ asset('images/tv/studio-hero.jpg') }}" alt="" class="h-full w-full object-cover">
-                        <audio
-                            x-ref="playoutVideo"
-                            autoplay
-                            playsinline
-                            :muted="isMuted"
-                            @ended="onPlayoutVideoEnded()"
-                            @volumechange="isMuted = $event.target.muted"
-                            class="hidden">
-                        </audio>
-                    </div>
-                </template>
-
-                <template x-if="activePlayoutVideoType !== 'youtube' && activePlayoutVideoType !== 'iframe' && activePlayoutVideoType !== 'audio'">
-                    <video
-                        x-ref="playoutVideo"
-                        autoplay
-                        playsinline
-                        :muted="isMuted"
-                        @ended="onPlayoutVideoEnded()"
-                        @volumechange="isMuted = $event.target.muted"
-                        poster="{{ asset('images/tv/studio-hero.jpg') }}"
-                        class="h-full w-full bg-black object-cover">
-                    </video>
-                </template>
+        {{-- 1B. Scheduled Auto Playout: Audio (MP3) — Fullscreen Studio Visual + Hidden Audio --}}
+        <template x-if="playerMode === 'playout_video' && activePlayoutVideoType === 'audio'">
+            <div class="relative h-full w-full bg-black">
+                <img src="{{ asset('images/tv/studio-hero.jpg') }}" alt="" class="h-full w-full object-cover">
+                <audio
+                    x-ref="playoutAudioEl"
+                    :src="activePlayoutVideoUrl"
+                    autoplay
+                    playsinline
+                    :muted="isMuted"
+                    @loadedmetadata="onPlayoutMediaLoaded($event.target)"
+                    @canplay="onPlayoutMediaCanPlay($event.target)"
+                    @ended="onPlayoutVideoEnded()"
+                    @volumechange="isMuted = $event.target.muted"
+                    class="hidden">
+                </audio>
             </div>
+        </template>
+
+        {{-- 1C. Scheduled Auto Playout: HLS (.m3u8) — Pure Fullscreen --}}
+        <template x-if="playerMode === 'playout_video' && activePlayoutVideoType === 'hls'">
+            <video
+                x-ref="playoutHlsEl"
+                autoplay
+                playsinline
+                :muted="isMuted"
+                @ended="onPlayoutVideoEnded()"
+                @volumechange="isMuted = $event.target.muted"
+                poster="{{ asset('images/tv/studio-hero.jpg') }}"
+                class="h-full w-full bg-black object-cover">
+            </video>
+        </template>
+
+        {{-- 1D. Scheduled Auto Playout: Direct Video (MP4 / WebM / MOV / MKV) — Pure Fullscreen --}}
+        <template x-if="playerMode === 'playout_video' && activePlayoutVideoType === 'mp4'">
+            <video
+                x-ref="playoutVideoEl"
+                :src="activePlayoutVideoUrl"
+                autoplay
+                playsinline
+                preload="auto"
+                :muted="isMuted"
+                @loadedmetadata="onPlayoutMediaLoaded($event.target)"
+                @canplay="onPlayoutMediaCanPlay($event.target)"
+                @ended="onPlayoutVideoEnded()"
+                @volumechange="isMuted = $event.target.muted"
+                poster="{{ asset('images/tv/studio-hero.jpg') }}"
+                class="h-full w-full bg-black object-cover">
+            </video>
         </template>
 
         {{-- 2. Live HLS Stream — Pure Fullscreen, Zero Text --}}

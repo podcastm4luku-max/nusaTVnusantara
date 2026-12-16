@@ -69,66 +69,94 @@
 
                         {{-- 16:9 Broadcast Viewport --}}
                         <div class="relative aspect-video w-full bg-[#040c21]">
-                            {{-- Scheduled Auto Playout Video (Plays automatically according to WIT schedule!) --}}
-                            <template x-if="playerMode === 'playout_video'">
-                                <div class="relative h-full w-full bg-black">
-                                    <template x-if="activePlayoutVideoType === 'youtube' || activePlayoutVideoType === 'iframe'">
-                                        <iframe
-                                            :src="activePlayoutEmbedUrl"
-                                            class="h-full w-full border-0"
-                                            allow="autoplay; fullscreen; picture-in-picture"
-                                            allowfullscreen
-                                            title="Playout Terjadwal {{ $stationName }}">
-                                        </iframe>
-                                    </template>
-                                    <template x-if="activePlayoutVideoType === 'audio'">
-                                        <div class="relative flex h-full w-full flex-col items-center justify-center overflow-hidden p-6 text-center">
-                                            <img src="{{ asset('images/tv/studio-hero.jpg') }}" alt="Studio {{ $stationName }}" class="absolute inset-0 h-full w-full object-cover opacity-35">
-                                            <div class="absolute inset-0 bg-gradient-to-t from-[#06122e] via-[#0b225c]/80 to-[#06122e]/60"></div>
-                                            <div class="relative z-10 flex w-full max-w-xl flex-col items-center">
-                                                <span class="inline-flex items-center gap-2 rounded-full bg-[#e11d48] px-3.5 py-1 text-[11px] font-black tracking-widest text-white uppercase shadow-lg">
-                                                    <span class="h-2 w-2 rounded-full bg-white animate-ping"></span>
-                                                    🎵 SIARAN AUDIO / MUSIK ON AIR
-                                                </span>
-                                                <h3 class="mt-3 font-display text-2xl font-bold text-white sm:text-3xl" x-text="currentPlayout?.title || 'Siaran Audio NUSA TV'"></h3>
-                                                <p class="mt-1 font-mono text-xs font-bold text-amber-300" x-text="currentPlayout?.time_range || ''"></p>
-                                                <div class="mt-5 w-full rounded-2xl border border-sky-300/30 bg-black/60 p-3 backdrop-blur">
-                                                    <audio
-                                                        x-ref="playoutVideo"
-                                                        controls
-                                                        autoplay
-                                                        playsinline
-                                                        :muted="isMuted"
-                                                        @ended="onPlayoutVideoEnded()"
-                                                        @volumechange="isMuted = $event.target.muted"
-                                                        class="w-full">
-                                                        Browser Anda tidak mendukung pemutar audio HTML5.
-                                                    </audio>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </template>
-                                    <template x-if="activePlayoutVideoType !== 'youtube' && activePlayoutVideoType !== 'iframe' && activePlayoutVideoType !== 'audio'">
-                                        <video
-                                            x-ref="playoutVideo"
-                                            controls
-                                            autoplay
-                                            playsinline
-                                            :muted="isMuted"
-                                            @ended="onPlayoutVideoEnded()"
-                                            @volumechange="isMuted = $event.target.muted"
-                                            poster="{{ asset('images/tv/studio-hero.jpg') }}"
-                                            class="h-full w-full bg-black object-contain">
-                                            Browser Anda tidak mendukung pemutar video HTML5.
-                                        </video>
-                                    </template>
+                            {{-- Scheduled Auto Playout: YouTube / Iframe --}}
+                            <template x-if="playerMode === 'playout_video' && (activePlayoutVideoType === 'youtube' || activePlayoutVideoType === 'iframe')">
+                                <iframe
+                                    :src="activePlayoutEmbedUrl"
+                                    class="h-full w-full border-0"
+                                    allow="autoplay; fullscreen; picture-in-picture"
+                                    allowfullscreen
+                                    title="Playout Terjadwal {{ $stationName }}">
+                                </iframe>
+                            </template>
 
-                                    {{-- Floating Unmute Prompt for Autoplay --}}
-                                    <button
-                                        x-show="isMuted && activePlayoutVideoType !== 'youtube' && activePlayoutVideoType !== 'iframe'"
-                                        x-cloak
-                                        @click="unmutePlayout()"
-                                        type="button"
+                            {{-- Scheduled Auto Playout: Audio (MP3 / WAV / M4A) --}}
+                            <template x-if="playerMode === 'playout_video' && activePlayoutVideoType === 'audio'">
+                                <div class="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-black p-6 text-center">
+                                    <img src="{{ asset('images/tv/studio-hero.jpg') }}" alt="Studio {{ $stationName }}" class="absolute inset-0 h-full w-full object-cover opacity-35">
+                                    <div class="absolute inset-0 bg-gradient-to-t from-[#06122e] via-[#0b225c]/80 to-[#06122e]/60"></div>
+                                    <div class="relative z-10 flex w-full max-w-xl flex-col items-center">
+                                        <span class="inline-flex items-center gap-2 rounded-full bg-[#e11d48] px-3.5 py-1 text-[11px] font-black tracking-widest text-white uppercase shadow-lg">
+                                            <span class="h-2 w-2 rounded-full bg-white animate-ping"></span>
+                                            🎵 SIARAN AUDIO / MUSIK ON AIR
+                                        </span>
+                                        <h3 class="mt-3 font-display text-2xl font-bold text-white sm:text-3xl" x-text="currentPlayout?.title || 'Siaran Audio NUSA TV'"></h3>
+                                        <p class="mt-1 font-mono text-xs font-bold text-amber-300" x-text="currentPlayout?.time_range || ''"></p>
+                                        <div class="mt-5 w-full rounded-2xl border border-sky-300/30 bg-black/60 p-3 backdrop-blur">
+                                            <audio
+                                                x-ref="playoutAudioEl"
+                                                :src="activePlayoutVideoUrl"
+                                                controls
+                                                autoplay
+                                                playsinline
+                                                :muted="isMuted"
+                                                @loadedmetadata="onPlayoutMediaLoaded($event.target)"
+                                                @canplay="onPlayoutMediaCanPlay($event.target)"
+                                                @ended="onPlayoutVideoEnded()"
+                                                @volumechange="isMuted = $event.target.muted"
+                                                class="w-full">
+                                                Browser Anda tidak mendukung pemutar audio HTML5.
+                                            </audio>
+                                        </div>
+                                    </div>
+                                    <button x-show="isMuted" x-cloak @click="unmutePlayout()" type="button"
+                                        class="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-extrabold text-amber-300 border border-amber-400/50 shadow-lg hover:bg-amber-400 hover:text-[#081a4b] transition">
+                                        🔊 Aktifkan Suara
+                                    </button>
+                                </div>
+                            </template>
+
+                            {{-- Scheduled Auto Playout: HLS (.m3u8) --}}
+                            <template x-if="playerMode === 'playout_video' && activePlayoutVideoType === 'hls'">
+                                <div class="relative h-full w-full bg-black">
+                                    <video
+                                        x-ref="playoutHlsEl"
+                                        controls
+                                        autoplay
+                                        playsinline
+                                        :muted="isMuted"
+                                        @ended="onPlayoutVideoEnded()"
+                                        @volumechange="isMuted = $event.target.muted"
+                                        poster="{{ asset('images/tv/studio-hero.jpg') }}"
+                                        class="h-full w-full bg-black object-contain">
+                                    </video>
+                                    <button x-show="isMuted" x-cloak @click="unmutePlayout()" type="button"
+                                        class="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-extrabold text-amber-300 border border-amber-400/50 shadow-lg hover:bg-amber-400 hover:text-[#081a4b] transition">
+                                        🔊 Aktifkan Suara
+                                    </button>
+                                </div>
+                            </template>
+
+                            {{-- Scheduled Auto Playout: Direct Video (MP4 / WebM / MOV / MKV) --}}
+                            <template x-if="playerMode === 'playout_video' && activePlayoutVideoType === 'mp4'">
+                                <div class="relative h-full w-full bg-black">
+                                    <video
+                                        x-ref="playoutVideoEl"
+                                        :src="activePlayoutVideoUrl"
+                                        controls
+                                        autoplay
+                                        playsinline
+                                        preload="auto"
+                                        :muted="isMuted"
+                                        @loadedmetadata="onPlayoutMediaLoaded($event.target)"
+                                        @canplay="onPlayoutMediaCanPlay($event.target)"
+                                        @ended="onPlayoutVideoEnded()"
+                                        @volumechange="isMuted = $event.target.muted"
+                                        poster="{{ asset('images/tv/studio-hero.jpg') }}"
+                                        class="h-full w-full bg-black object-contain">
+                                        Browser Anda tidak mendukung pemutar video HTML5.
+                                    </video>
+                                    <button x-show="isMuted" x-cloak @click="unmutePlayout()" type="button"
                                         class="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-extrabold text-amber-300 border border-amber-400/50 shadow-lg hover:bg-amber-400 hover:text-[#081a4b] transition">
                                         🔊 Aktifkan Suara
                                     </button>

@@ -1063,16 +1063,13 @@ class ManagePlayoutPlaylists extends Page
             }
         }
 
-        $now = Carbon::now('Asia/Jayapura');
         $itemLocks = [];
         foreach ($items as $row) {
-            if ($this->isItemInCurrentWitWindow($row, $now)) {
-                $itemLocks[$row->id] = 'active';
-            } elseif ($this->isItemExpiredByWitClock($row, $now)) {
-                $itemLocks[$row->id] = 'expired';
-            } else {
-                $itemLocks[$row->id] = 'upcoming';
-            }
+            $itemLocks[$row->id] = match ($row->status) {
+                'playing' => 'active',
+                'completed', 'skipped' => 'expired',
+                default => 'upcoming',
+            };
         }
 
         return [
