@@ -412,4 +412,31 @@ class PlayoutItem extends Model
 
         return 'Belum ada video';
     }
+
+    public function getYoutubeVideoIdAttribute(): ?string
+    {
+        $url = (string) ($this->playable_video_url ?: $this->video_url ?: '');
+        if ($url !== '' && preg_match('/(?:embed\/|watch\?.*?v=|live\/|shorts\/|youtu\.be\/)([A-Za-z0-9_-]{11})/', $url, $m)) {
+            return $m[1];
+        }
+
+        return null;
+    }
+
+    public function getThumbnailUrlAttribute(): string
+    {
+        if ($ytId = $this->youtube_video_id) {
+            return 'https://img.youtube.com/vi/' . $ytId . '/mqdefault.jpg';
+        }
+
+        if ($this->tvProgram && filled($this->tvProgram->thumbnail_url)) {
+            return $this->tvProgram->thumbnail_url;
+        }
+
+        return match ($this->item_type) {
+            'breaking' => '/images/tv/program-detik-news.jpg',
+            'live' => '/images/tv/studio-hero.jpg',
+            default => '/images/tv/studio-hero.jpg',
+        };
+    }
 }

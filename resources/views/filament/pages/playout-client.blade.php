@@ -333,6 +333,42 @@
             font-size: 11px;
             font-weight: 900;
         }
+        .pc-thumb-box {
+            position: relative;
+            width: 82px;
+            height: 46px;
+            border-radius: 6px;
+            overflow: hidden;
+            background: #020617;
+            border: 1px solid #475569;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(2, 6, 23, 0.25);
+        }
+        .pc-thumb-box img,
+        .pc-thumb-box video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            background: #020617;
+        }
+        .pc-thumb-tag {
+            position: absolute;
+            right: 3px;
+            bottom: 3px;
+            padding: 1px 5px;
+            border-radius: 4px;
+            font-size: 9px;
+            font-weight: 900;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #ffffff;
+            background: rgba(2, 6, 23, 0.82);
+            line-height: 1.25;
+        }
+        .pc-thumb-tag-mp3 { background: rgba(5, 150, 105, 0.92); }
+        .pc-thumb-tag-vid { background: rgba(37, 99, 235, 0.92); }
+        .pc-thumb-tag-yt { background: rgba(220, 38, 38, 0.92); }
         .pc-thumb-chip {
             display: inline-flex;
             align-items: center;
@@ -505,6 +541,7 @@
             insertPercent: 0,
             insertStatus: '',
             insertError: '',
+            previewClip: null,
             remainingSec: {{ (int) ($initialCurrent['remaining_seconds'] ?? 0) }},
             durationSec: {{ max(1, (int) ($initialCurrent['duration_seconds'] ?? 1)) }},
             init() {
@@ -1008,17 +1045,35 @@
                                     <span x-show="editingId !== {{ $item->id }}">{{ $durHms }}</span>
                                 </td>
 
-                                {{-- Gambar / Media Type Thumbnail --}}
+                                {{-- Gambar / Real Video Frame & Media Thumbnail --}}
                                 <td>
-                                    @if ($vType === 'audio')
-                                        <span class="pc-thumb-chip pc-thumb-audio">🎵 MP3</span>
-                                    @elseif ($vType === 'mp4' || $vType === 'hls')
-                                        <span class="pc-thumb-chip pc-thumb-video">🎬 VIDEO</span>
-                                    @elseif ($vType === 'youtube' || $vType === 'iframe')
-                                        <span class="pc-thumb-chip pc-thumb-yt">▶ LINK</span>
-                                    @else
-                                        <span class="pc-thumb-chip pc-thumb-empty">KOSONG</span>
-                                    @endif
+                                    <div
+                                        class="pc-thumb-box"
+                                        title="Klik untuk preview: {{ $item->title }}"
+                                        @click="previewClip = { title: @js($item->title), url: @js($item->playable_video_url), type: @js($vType), thumb: @js($item->thumbnail_url) }">
+                                        @if ($vType === 'mp4' && $item->playable_video_url)
+                                            <video
+                                                src="{{ $item->playable_video_url }}#t=1"
+                                                preload="metadata"
+                                                muted
+                                                playsinline
+                                                poster="{{ $item->thumbnail_url }}">
+                                            </video>
+                                            <span class="pc-thumb-tag pc-thumb-tag-vid">VIDEO</span>
+                                        @elseif ($vType === 'youtube')
+                                            <img src="{{ $item->thumbnail_url }}" alt="{{ $item->title }}" loading="lazy">
+                                            <span class="pc-thumb-tag pc-thumb-tag-yt">YT</span>
+                                        @elseif ($vType === 'audio')
+                                            <img src="{{ $item->thumbnail_url }}" alt="{{ $item->title }}" loading="lazy">
+                                            <span class="pc-thumb-tag pc-thumb-tag-mp3">MP3</span>
+                                        @elseif ($vType === 'hls' || $vType === 'iframe')
+                                            <img src="{{ $item->thumbnail_url }}" alt="{{ $item->title }}" loading="lazy">
+                                            <span class="pc-thumb-tag pc-thumb-tag-vid">LIVE</span>
+                                        @else
+                                            <img src="{{ $item->thumbnail_url }}" alt="{{ $item->title }}" loading="lazy" style="opacity:0.55;">
+                                            <span class="pc-thumb-tag">VPS</span>
+                                        @endif
+                                    </div>
                                 </td>
 
                                 {{-- Judul / File --}}
@@ -1453,6 +1508,36 @@
                         2. Centang <strong>Aktifkan Facebook Live</strong> lalu klik <strong>💾 Simpan Output YouTube &amp; Facebook</strong>.<br>
                         3. Jika Encoder (<code>start-youtube-playout.bat</code>) sudah berjalan, dalam ±8 detik siaran langsung otomatis muncul di <strong>YouTube Studio</strong> &amp; <strong>Facebook Live</strong> secara bersamaan!
                     </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Quick Media Preview Modal (when clicking any Thumbnail in Gambar column) --}}
+        <div x-show="previewClip" x-cloak @keydown.escape.window="previewClip = null" class="pc-modal-backdrop" @click.self="previewClip = null">
+            <div class="pc-modal-card" style="max-width: 680px; background: #0b1224; border-color: #334155;">
+                <div class="pc-titlebar" style="border-bottom: 1px solid #1e293b;">
+                    <div class="pc-titlebar-left" x-text="'🎬 Preview: ' + (previewClip?.title || '')"></div>
+                    <button type="button" @click="previewClip = null" style="background:transparent;border:0;color:#ffffff;font-weight:900;cursor:pointer;font-size:16px;">✕</button>
+                </div>
+                <div style="background:#000000;aspect-ratio:16/9;width:100%;display:flex;align-items:center;justify-content:center;position:relative;">
+                    <template x-if="previewClip && previewClip.url && (previewClip.type === 'youtube' || previewClip.type === 'iframe')">
+                        <iframe :src="previewClip.url" style="width:100%;height:100%;border:0;" allow="autoplay; fullscreen" allowfullscreen></iframe>
+                    </template>
+                    <template x-if="previewClip && previewClip.url && previewClip.type === 'audio'">
+                        <div style="position:relative;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;">
+                            <img :src="previewClip.thumb" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.4;">
+                            <div style="position:relative;z-index:2;width:100%;max-width:440px;text-align:center;">
+                                <div style="font-size:15px;font-weight:800;color:#ffffff;margin-bottom:12px;" x-text="previewClip.title"></div>
+                                <audio controls autoplay :src="previewClip.url" style="width:100%;"></audio>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="previewClip && previewClip.url && previewClip.type !== 'youtube' && previewClip.type !== 'iframe' && previewClip.type !== 'audio'">
+                        <video controls autoplay playsinline :src="previewClip.url" :poster="previewClip.thumb" style="width:100%;height:100%;object-fit:contain;background:#000;"></video>
+                    </template>
+                    <template x-if="previewClip && !previewClip.url">
+                        <div style="color:#94a3b8;font-size:13px;font-weight:700;">Belum ada file video lokal pada klip ini.</div>
+                    </template>
                 </div>
             </div>
         </div>
