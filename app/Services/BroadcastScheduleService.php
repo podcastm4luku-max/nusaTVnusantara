@@ -108,6 +108,13 @@ class BroadcastScheduleService
         $nowBroadcastSec = (($now->hour < 5 ? $now->hour + 24 : $now->hour) * 3600) + ($now->minute * 60) + $now->second;
 
         $meta = [];
+        // Detect if multiple items share the exact same scheduled_start & scheduled_end (e.g. 6 songs all in 14:00-16:00)
+        $slotGroups = [];
+        for ($i = 0; $i < $count; $i++) {
+            $key = PlayoutItem::normalizeTimeString((string) $items[$i]->scheduled_start) . '|' . PlayoutItem::normalizeTimeString((string) ($items[$i]->scheduled_end ?? ''));
+            $slotGroups[$key][] = $i;
+        }
+
         for ($i = 0; $i < $count; $i++) {
             /** @var PlayoutItem $item */
             $item = $items[$i];
@@ -128,6 +135,18 @@ class BroadcastScheduleService
             $durationSec = $endSec > $startSec ? ($endSec - $startSec) : (($endSec + 86400) - $startSec);
             if ($durationSec <= 0) {
                 $durationSec = max(60, (int) ($item->duration_seconds ?: 3600));
+            }
+
+            // If multiple clips were placed into the identical start-end block, auto-slice sequentially so every clip plays!
+            $slotKey = PlayoutItem::normalizeTimeString((string) $item->scheduled_start) . '|' . PlayoutItem::normalizeTimeString((string) ($item->scheduled_end ?? ''));
+            $groupIndices = $slotGroups[$slotKey] ?? [$i];
+            if (count($groupIndices) > 1) {
+                $posInGroup = array_search($i, $groupIndices, true) ?: 0;
+                $sliceDur = max(60, (int) floor($durationSec / count($groupIndices)));
+                $startSec = ($startSec + ($posInGroup * $sliceDur)) % 86400;
+                $durationSec = $sliceDur;
+                $endSec = ($startSec + $durationSec) % 86400;
+                $endRaw = sprintf('%02d:%02d:%02d', intdiv($endSec, 3600), intdiv($endSec % 3600, 60), $endSec % 60);
             }
 
             $startH = intdiv($startSec, 3600);
@@ -192,12 +211,45 @@ class BroadcastScheduleService
             }
             unset($m);
 
+            // Continuous Loop: if past the end of a short playlist and Loop 24 Jam is ON, wrap seamlessly!
+            if ($onAirIdx === null && $playlist->is_loop && $count > 0) {
+                $firstStartSec = $meta[0]['start_sec'];
+                $totalCycleSec = array_sum(array_column($meta, 'duration_sec'));
+                $isPastFirstStartToday = $nowSec >= $firstStartSec;
+                $isOlderBroadcastDate = $playlist->broadcast_date && $playlist->broadcast_date->lt($now->copy()->startOfDay());
+
+                if ($totalCycleSec > 0 && ($isPastFirstStartToday || $isOlderBroadcastDate)) {
+                    $elapsedSinceStart = ($nowSec - $firstStartSec + 86400) % 86400;
+                    $cycleOffset = $elapsedSinceStart % $totalCycleSec;
+                    $cursor = 0;
+
+                    foreach ($meta as $idx => &$m) {
+                        $clipEnd = $cursor + $m['duration_sec'];
+                        if ($onAirIdx === null && $cycleOffset >= $cursor && $cycleOffset < $clipEnd) {
+                            $m['status'] = 'on_air';
+                            $m['elapsed_sec'] = $cycleOffset - $cursor;
+                            $m['remaining_sec'] = max(1, $clipEnd - $cycleOffset);
+                            $onAirIdx = $idx;
+                        } elseif ($onAirIdx === null) {
+                            $m['status'] = 'completed';
+                        } else {
+                            $m['status'] = 'waiting';
+                        }
+                        $cursor = $clipEnd;
+                    }
+                    unset($m);
+                }
+            }
+
             if ($onAirIdx !== null) {
                 // Next item is the following item in order (or wrap if loop enabled)
                 if ($onAirIdx + 1 < $count) {
                     $nextIdx = $onAirIdx + 1;
                 } elseif ($playlist->is_loop && $count > 1) {
                     $nextIdx = 0;
+                }
+                if ($nextIdx !== null) {
+                    $meta[$nextIdx]['starts_in_sec'] = $meta[$onAirIdx]['remaining_sec'];
                 }
             } elseif ($count > 0) {
                 // Find nearest upcoming item by starts_in_sec

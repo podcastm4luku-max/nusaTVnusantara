@@ -3,15 +3,696 @@
 namespace App\Filament\Resources\PlayoutPlaylistResource\Pages;
 
 use App\Filament\Resources\PlayoutPlaylistResource;
-use Filament\Actions;
-use Filament\Resources\Pages\ManageRecords;
+use App\Models\BroadcastLog;
+use App\Models\BroadcastSetting;
+use App\Models\MediaAsset;
+use App\Models\PlayoutItem;
+use App\Models\PlayoutPlaylist;
+use App\Services\BroadcastScheduleService;
+use Carbon\Carbon;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\Page;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 
-class ManagePlayoutPlaylists extends ManageRecords
+class ManagePlayoutPlaylists extends Page
 {
     protected static string $resource = PlayoutPlaylistResource::class;
 
-    protected function getHeaderActions(): array
+    protected static string $view = 'filament.pages.playout-client';
+
+    protected static ?string $title = 'Playout Client — Playlist & Rundown Siaran';
+
+    public ?int $selectedPlaylistId = null;
+
+    public string $playlistName = '';
+
+    public string $broadcastDate = '';
+
+    public string $playlistMode = 'auto';
+
+    public bool $playlistLoop = true;
+
+    public bool $playlistActive = true;
+
+    public string $startTimeAnchor = '14:00:00';
+
+    public string $playlistNotes = '';
+
+    public bool $showCreateModal = false;
+
+    public string $newPlaylistName = '';
+
+    public string $newPlaylistDate = '';
+
+    public string $newPlaylistStart = '14:00:00';
+
+    public string $urlTitle = '';
+
+    public string $urlSource = '';
+
+    public string $urlDuration = '05:00';
+
+    public string $urlType = 'program';
+
+    public string $librarySearch = '';
+
+    public function mount(): void
     {
-        return [Actions\CreateAction::make()->label('Buat Playlist Baru')->modalWidth('5xl')];
+        PlayoutItem::ensureVideoColumnsExist();
+
+        $active = app(BroadcastScheduleService::class)->getActivePlayoutPlaylist()
+            ?? PlayoutPlaylist::query()->orderByDesc('broadcast_date')->orderByDesc('id')->first();
+
+        $nowWit = Carbon::now('Asia/Jayapura');
+        $this->newPlaylistDate = $nowWit->toDateString();
+        $this->newPlaylistStart = $nowWit->format('H:00:00');
+
+        if ($active) {
+            $this->loadPlaylistState($active);
+        } else {
+            $this->broadcastDate = $nowWit->toDateString();
+            $this->startTimeAnchor = $nowWit->format('H:00:00');
+        }
+    }
+
+    protected function loadPlaylistState(PlayoutPlaylist $playlist): void
+    {
+        $playlist->load('items');
+        $this->selectedPlaylistId = $playlist->id;
+        $this->playlistName = (string) $playlist->name;
+        $this->broadcastDate = $playlist->broadcast_date?->toDateString() ?? Carbon::now('Asia/Jayapura')->toDateString();
+        $this->playlistMode = strtolower((string) ($playlist->mode ?: 'auto'));
+        $this->playlistLoop = (bool) $playlist->is_loop;
+        $this->playlistActive = (bool) $playlist->is_active;
+        $this->playlistNotes = (string) ($playlist->notes ?? '');
+
+        $firstItem = $playlist->items->first();
+        $this->startTimeAnchor = $firstItem && filled($firstItem->scheduled_start)
+            ? PlayoutItem::normalizeTimeString((string) $firstItem->scheduled_start)
+            : Carbon::now('Asia/Jayapura')->format('H:00:00');
+    }
+
+    protected function getCurrentPlaylist(): ?PlayoutPlaylist
+    {
+        if (! $this->selectedPlaylistId) {
+            return null;
+        }
+
+        return PlayoutPlaylist::query()
+            ->with(['items.mediaAsset', 'items.tvProgram'])
+            ->find($this->selectedPlaylistId);
+    }
+
+    public function selectPlaylist($playlistId): void
+    {
+        $playlist = PlayoutPlaylist::query()->find((int) $playlistId);
+        if ($playlist) {
+            $this->loadPlaylistState($playlist);
+        }
+    }
+
+    public function openCreatePlaylist(): void
+    {
+        $nowWit = Carbon::now('Asia/Jayapura');
+        $this->newPlaylistName = 'Rundown Siaran — ' . $nowWit->translatedFormat('d M Y');
+        $this->newPlaylistDate = $nowWit->toDateString();
+        $this->newPlaylistStart = $nowWit->format('H:00:00');
+        $this->showCreateModal = true;
+    }
+
+    public function createNewPlaylist(): void
+    {
+        $name = trim($this->newPlaylistName);
+        if ($name === '') {
+            Notification::make()->title('Nama playlist wajib diisi')->warning()->send();
+
+            return;
+        }
+
+        $playlist = PlayoutPlaylist::query()->create([
+            'name' => $name,
+            'broadcast_date' => $this->newPlaylistDate ?: Carbon::now('Asia/Jayapura')->toDateString(),
+            'mode' => 'auto',
+            'is_loop' => true,
+            'is_active' => true,
+            'status' => 'scheduled',
+        ]);
+
+        $this->loadPlaylistState($playlist);
+        $this->startTimeAnchor = PlayoutItem::normalizeTimeString($this->newPlaylistStart ?: '14:00:00');
+        $this->showCreateModal = false;
+
+        Notification::make()
+            ->title("Playlist \"{$playlist->name}\" dibuat & diaktifkan!")
+            ->success()
+            ->send();
+    }
+
+    public function savePlaylistSettings(): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        $name = trim($this->playlistName);
+        if ($name === '') {
+            Notification::make()->title('Nama playlist tidak boleh kosong')->warning()->send();
+
+            return;
+        }
+
+        $playlist->update([
+            'name' => $name,
+            'broadcast_date' => $this->broadcastDate ?: Carbon::now('Asia/Jayapura')->toDateString(),
+            'mode' => in_array($this->playlistMode, ['auto', 'manual'], true) ? $this->playlistMode : 'auto',
+            'is_loop' => $this->playlistLoop,
+            'is_active' => $this->playlistActive,
+            'notes' => $this->playlistNotes ?: null,
+        ]);
+
+        Notification::make()
+            ->title('Pengaturan playlist disimpan & disinkronkan!')
+            ->success()
+            ->send();
+    }
+
+    public function deleteCurrentPlaylist(): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        $deletedName = $playlist->name;
+        $playlist->delete();
+
+        $next = PlayoutPlaylist::query()->orderByDesc('is_active')->orderByDesc('broadcast_date')->orderByDesc('id')->first();
+        if ($next) {
+            $this->loadPlaylistState($next);
+        } else {
+            $this->selectedPlaylistId = null;
+            $this->playlistName = '';
+        }
+
+        Notification::make()
+            ->title("Playlist \"{$deletedName}\" dihapus.")
+            ->warning()
+            ->send();
+    }
+
+    protected function resolveNextStartAndOrder(PlayoutPlaylist $playlist): array
+    {
+        $lastItem = $playlist->items()->orderByDesc('sort_order')->orderByDesc('id')->first();
+        if (! $lastItem) {
+            $start = PlayoutItem::normalizeTimeString($this->startTimeAnchor ?: Carbon::now('Asia/Jayapura')->format('H:00:00'));
+
+            return [$start, 1];
+        }
+
+        $nextOrder = (int) $lastItem->sort_order + 1;
+
+        if (filled($lastItem->scheduled_end)) {
+            $start = PlayoutItem::normalizeTimeString((string) $lastItem->scheduled_end);
+        } else {
+            $sec = (PlayoutItem::timeToSeconds((string) $lastItem->scheduled_start) + max(60, (int) ($lastItem->duration_seconds ?: 300))) % 86400;
+            $start = self::secondsToTime($sec);
+        }
+
+        return [$start, $nextOrder];
+    }
+
+    public static function secondsToTime(int $seconds): string
+    {
+        $seconds = (($seconds % 86400) + 86400) % 86400;
+        $h = intdiv($seconds, 3600);
+        $m = intdiv($seconds % 3600, 60);
+        $s = $seconds % 60;
+
+        return sprintf('%02d:%02d:%02d', $h, $m, $s);
+    }
+
+    public static function parseDurationInput(string $input, int $fallback = 300): int
+    {
+        $input = trim($input);
+        if ($input === '') {
+            return $fallback;
+        }
+
+        if (preg_match('/^(\d{1,2}):(\d{1,2}):(\d{1,2})$/', $input, $m)) {
+            return max(5, ((int) $m[1] * 3600) + ((int) $m[2] * 60) + (int) $m[3]);
+        }
+
+        if (preg_match('/^(\d{1,3}):(\d{1,2})$/', $input, $m)) {
+            return max(5, ((int) $m[1] * 60) + (int) $m[2]);
+        }
+
+        if (is_numeric($input)) {
+            return max(5, (int) round((float) $input * 60));
+        }
+
+        return $fallback;
+    }
+
+    protected function prettifyFilename(string $filename): string
+    {
+        $base = pathinfo($filename, PATHINFO_FILENAME);
+        $base = preg_replace('/^\d+_[A-Za-z0-9]+_/', '', (string) $base) ?: $base;
+        $base = str_replace(['-', '_'], ' ', $base);
+        $base = preg_replace('/\s+/', ' ', trim($base)) ?: 'Materi Siaran';
+
+        return Str::limit(Str::title($base), 110, '');
+    }
+
+    public function addUploadedClip(string $path, string $originalName, int $durationSeconds = 0, string $itemType = 'program'): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            $this->newPlaylistName = 'Rundown Siaran — ' . Carbon::now('Asia/Jayapura')->translatedFormat('d M Y');
+            $this->createNewPlaylist();
+            $playlist = $this->getCurrentPlaylist();
+        }
+        if (! $playlist) {
+            return;
+        }
+
+        [$startStr, $order] = $this->resolveNextStartAndOrder($playlist);
+        $dur = $durationSeconds >= 5 ? $durationSeconds : 240;
+        $startSec = PlayoutItem::timeToSeconds($startStr);
+        $endStr = self::secondsToTime($startSec + $dur);
+
+        PlayoutItem::query()->create([
+            'playout_playlist_id' => $playlist->id,
+            'video_file' => ltrim($path, '/'),
+            'title' => $this->prettifyFilename($originalName),
+            'item_type' => in_array($itemType, ['program', 'commercial', 'bumper', 'breaking', 'live'], true) ? $itemType : 'program',
+            'scheduled_start' => $startStr,
+            'scheduled_end' => $endStr,
+            'duration_seconds' => $dur,
+            'sort_order' => $order,
+            'status' => 'waiting',
+        ]);
+    }
+
+    public function addUrlClip(): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            Notification::make()->title('Buat atau pilih playlist terlebih dahulu')->warning()->send();
+
+            return;
+        }
+
+        $url = trim($this->urlSource);
+        if ($url === '') {
+            Notification::make()->title('Masukkan URL Video / Audio terlebih dahulu')->warning()->send();
+
+            return;
+        }
+
+        $title = trim($this->urlTitle) !== '' ? trim($this->urlTitle) : $this->prettifyFilename((string) parse_url($url, PHP_URL_PATH) ?: 'Siaran URL');
+        $dur = self::parseDurationInput($this->urlDuration, 300);
+
+        [$startStr, $order] = $this->resolveNextStartAndOrder($playlist);
+        $startSec = PlayoutItem::timeToSeconds($startStr);
+        $endStr = self::secondsToTime($startSec + $dur);
+
+        PlayoutItem::query()->create([
+            'playout_playlist_id' => $playlist->id,
+            'video_url' => $url,
+            'title' => $title,
+            'item_type' => in_array($this->urlType, ['program', 'commercial', 'bumper', 'breaking', 'live'], true) ? $this->urlType : 'program',
+            'scheduled_start' => $startStr,
+            'scheduled_end' => $endStr,
+            'duration_seconds' => $dur,
+            'sort_order' => $order,
+            'status' => 'waiting',
+        ]);
+
+        $this->urlTitle = '';
+        $this->urlSource = '';
+
+        Notification::make()->title("Ditambahkan: {$title}")->success()->send();
+    }
+
+    public function addMediaAssetClip(int $assetId): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        $asset = MediaAsset::query()->find($assetId);
+        if (! $playlist || ! $asset) {
+            return;
+        }
+
+        [$startStr, $order] = $this->resolveNextStartAndOrder($playlist);
+        $dur = max(10, (int) ($asset->duration_seconds ?: 300));
+        $startSec = PlayoutItem::timeToSeconds($startStr);
+        $endStr = self::secondsToTime($startSec + $dur);
+
+        $itemType = match ($asset->asset_type) {
+            'commercial' => 'commercial',
+            'bumper' => 'bumper',
+            default => 'program',
+        };
+
+        PlayoutItem::query()->create([
+            'playout_playlist_id' => $playlist->id,
+            'media_asset_id' => $asset->id,
+            'tv_program_id' => $asset->tv_program_id,
+            'title' => $asset->title,
+            'item_type' => $itemType,
+            'scheduled_start' => $startStr,
+            'scheduled_end' => $endStr,
+            'duration_seconds' => $dur,
+            'sort_order' => $order,
+            'status' => 'waiting',
+        ]);
+
+        Notification::make()->title("Ditambahkan: {$asset->title}")->success()->send();
+    }
+
+    public function addExistingFileClip(string $relativePath, int $durationSeconds = 240): void
+    {
+        $relativePath = ltrim($relativePath, '/');
+        if (! preg_match('/^(playout-media|news-videos|videos)\/[A-Za-z0-9._-]+$/', $relativePath)) {
+            return;
+        }
+
+        $this->addUploadedClip($relativePath, basename($relativePath), $durationSeconds);
+        Notification::make()->title('File media ditambahkan ke urutan playlist!')->success()->send();
+    }
+
+    public function updateItemInline(int $itemId, string $title, string $itemType, string $durationInput): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        $item = PlayoutItem::query()
+            ->where('playout_playlist_id', $playlist->id)
+            ->find($itemId);
+
+        if (! $item) {
+            return;
+        }
+
+        $dur = self::parseDurationInput($durationInput, (int) ($item->duration_seconds ?: 240));
+        $item->update([
+            'title' => trim($title) !== '' ? trim($title) : $item->title,
+            'item_type' => in_array($itemType, ['program', 'commercial', 'bumper', 'breaking', 'live'], true) ? $itemType : $item->item_type,
+            'duration_seconds' => $dur,
+            'scheduled_end' => self::secondsToTime(PlayoutItem::timeToSeconds((string) $item->scheduled_start) + $dur),
+        ]);
+
+        $this->recalculateScheduleTimes();
+
+        Notification::make()->title('Item diperbarui & jadwal disusun ulang!')->success()->send();
+    }
+
+    public function moveItemUp(int $itemId): void
+    {
+        $this->swapItemOrder($itemId, -1);
+    }
+
+    public function moveItemDown(int $itemId): void
+    {
+        $this->swapItemOrder($itemId, 1);
+    }
+
+    protected function swapItemOrder(int $itemId, int $direction): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        $items = $playlist->items()->orderBy('sort_order')->orderBy('id')->get()->values();
+        $idx = $items->search(fn (PlayoutItem $i) => $i->id === $itemId);
+        if ($idx === false) {
+            return;
+        }
+
+        $targetIdx = $idx + $direction;
+        if ($targetIdx < 0 || $targetIdx >= $items->count()) {
+            return;
+        }
+
+        $list = $items->all();
+        [$list[$idx], $list[$targetIdx]] = [$list[$targetIdx], $list[$idx]];
+
+        foreach ($list as $order => $item) {
+            $item->sort_order = $order + 1;
+            $item->saveQuietly();
+        }
+
+        $this->recalculateScheduleTimes();
+    }
+
+    public function deleteItem(int $itemId): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        PlayoutItem::query()
+            ->where('playout_playlist_id', $playlist->id)
+            ->whereKey($itemId)
+            ->delete();
+
+        $items = $playlist->items()->orderBy('sort_order')->orderBy('id')->get();
+        foreach ($items as $idx => $item) {
+            $item->sort_order = $idx + 1;
+            $item->saveQuietly();
+        }
+
+        $this->recalculateScheduleTimes();
+
+        Notification::make()->title('Klip dihapus & urutan jam diperbarui')->info()->send();
+    }
+
+    public function applyDetectedDurationsAndRecalculate(array $durationsById = []): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        foreach ($durationsById as $id => $secs) {
+            $secInt = (int) round((float) $secs);
+            if ($secInt >= 3) {
+                PlayoutItem::query()
+                    ->where('playout_playlist_id', $playlist->id)
+                    ->whereKey((int) $id)
+                    ->update(['duration_seconds' => $secInt]);
+            }
+        }
+
+        $this->recalculateScheduleTimes();
+
+        Notification::make()
+            ->title('Semua jam tayang (Masuk–Selesai WIT) berhasil disusun berurutan sesuai durasi media!')
+            ->success()
+            ->send();
+    }
+
+    public function recalculateScheduleTimes(): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        $items = $playlist->items()->orderBy('sort_order')->orderBy('id')->get();
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        $cursorSec = PlayoutItem::timeToSeconds($this->startTimeAnchor ?: '14:00:00');
+
+        foreach ($items as $idx => $item) {
+            $dur = max(10, (int) ($item->duration_seconds ?: 240));
+            $startStr = self::secondsToTime($cursorSec);
+            $endStr = self::secondsToTime($cursorSec + $dur);
+
+            $item->sort_order = $idx + 1;
+            $item->scheduled_start = $startStr;
+            $item->scheduled_end = $endStr;
+            $item->duration_seconds = $dur;
+            $item->saveQuietly();
+
+            $cursorSec = ($cursorSec + $dur) % 86400;
+        }
+    }
+
+    public function playItemNow(int $itemId): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist) {
+            return;
+        }
+
+        $items = $playlist->items()->orderBy('sort_order')->orderBy('id')->get()->values();
+        $targetIdx = $items->search(fn (PlayoutItem $i) => $i->id === $itemId);
+        if ($targetIdx === false) {
+            return;
+        }
+
+        $now = Carbon::now('Asia/Jayapura');
+
+        if (! $playlist->is_active) {
+            $playlist->update(['is_active' => true]);
+            $this->playlistActive = true;
+        }
+
+        foreach ($items as $idx => $item) {
+            if ($idx < $targetIdx) {
+                $item->update(['status' => 'completed']);
+            } elseif ($idx === $targetIdx) {
+                $item->update(['status' => 'playing', 'actual_started_at' => $now]);
+            } elseif ($idx === $targetIdx + 1 || ($targetIdx === $items->count() - 1 && $idx === 0 && $playlist->is_loop)) {
+                $item->update(['status' => 'next']);
+            } else {
+                $item->update(['status' => 'waiting']);
+            }
+        }
+
+        BroadcastSetting::setValue('playout_mode', 'MANUAL', 'playout');
+        BroadcastSetting::setValue('playout_status', 'PLAY', 'playout');
+        BroadcastSetting::setValue('emergency_live', '0', 'playout');
+        $playlist->update(['mode' => 'manual', 'status' => 'playing']);
+        $this->playlistMode = 'manual';
+
+        $target = $items[$targetIdx];
+        Notification::make()
+            ->title("ON AIR Sekarang: {$target->title}")
+            ->success()
+            ->send();
+    }
+
+    public function transportPlay(): void
+    {
+        BroadcastSetting::setValue('playout_status', 'PLAY', 'playout');
+        BroadcastSetting::setValue('emergency_live', '0', 'playout');
+        $this->getCurrentPlaylist()?->update(['status' => 'playing']);
+
+        Notification::make()->title('Playout: PLAY (ON AIR)')->success()->send();
+    }
+
+    public function transportPause(): void
+    {
+        BroadcastSetting::setValue('playout_status', 'PAUSED', 'playout');
+        $this->getCurrentPlaylist()?->update(['status' => 'paused']);
+
+        Notification::make()->title('Playout: PAUSED')->warning()->send();
+    }
+
+    public function transportNext(): void
+    {
+        $playlist = $this->getCurrentPlaylist();
+        if (! $playlist || $playlist->items->isEmpty()) {
+            return;
+        }
+
+        $items = $playlist->items->values();
+        $playingIdx = $items->search(fn (PlayoutItem $i) => $i->status === 'playing');
+        $nextIdx = $playingIdx === false ? 0 : (($playingIdx + 1) % $items->count());
+
+        $this->playItemNow($items[$nextIdx]->id);
+    }
+
+    public function transportToggleMode(): void
+    {
+        $next = $this->playlistMode === 'auto' ? 'manual' : 'auto';
+        $this->playlistMode = $next;
+        BroadcastSetting::setValue('playout_mode', strtoupper($next), 'playout');
+        $this->getCurrentPlaylist()?->update(['mode' => $next]);
+
+        BroadcastLog::query()->create([
+            'event_type' => 'manual_override',
+            'program_name' => 'Playout Client',
+            'mode' => strtoupper($next),
+            'status' => 'OK',
+            'operator_name' => auth()->user()?->name ?? 'Operator MCR',
+            'message' => 'Mode Playout diubah ke ' . strtoupper($next) . ' dari Playout Client.',
+            'logged_at' => Carbon::now('Asia/Jayapura'),
+        ]);
+
+        Notification::make()->title('Mode Playout: ' . strtoupper($next))->info()->send();
+    }
+
+    protected function getUploadedServerFiles(): array
+    {
+        $files = [];
+        foreach (['playout-media', 'news-videos', 'videos'] as $dir) {
+            $absDir = storage_path('app/public/' . $dir);
+            if (! is_dir($absDir)) {
+                continue;
+            }
+            foreach (File::files($absDir) as $file) {
+                $name = $file->getFilename();
+                if (str_starts_with($name, '.')) {
+                    continue;
+                }
+                $ext = strtolower($file->getExtension());
+                if (! in_array($ext, ['mp4', 'webm', 'mov', 'mkv', 'ogv', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'ogg'], true)) {
+                    continue;
+                }
+                $files[] = [
+                    'path' => $dir . '/' . $name,
+                    'url' => '/storage/' . $dir . '/' . $name,
+                    'name' => $name,
+                    'title' => $this->prettifyFilename($name),
+                    'ext' => strtoupper($ext),
+                    'is_audio' => in_array($ext, ['mp3', 'wav', 'm4a', 'aac', 'ogg'], true),
+                    'size_mb' => round($file->getSize() / 1048576, 2),
+                    'mtime' => $file->getMTime(),
+                ];
+            }
+        }
+
+        usort($files, fn ($a, $b) => $b['mtime'] <=> $a['mtime']);
+
+        if (trim($this->librarySearch) !== '') {
+            $needle = strtolower(trim($this->librarySearch));
+            $files = array_values(array_filter($files, fn ($f) => str_contains(strtolower($f['name'] . ' ' . $f['title']), $needle)));
+        }
+
+        return array_slice($files, 0, 50);
+    }
+
+    public function getViewData(): array
+    {
+        $service = app(BroadcastScheduleService::class);
+        $live = $service->getLiveStatus();
+        $playlists = PlayoutPlaylist::query()
+            ->withCount('items')
+            ->orderByDesc('is_active')
+            ->orderByDesc('broadcast_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $playlist = $this->getCurrentPlaylist();
+        $items = $playlist ? $playlist->items()->with(['mediaAsset', 'tvProgram'])->orderBy('sort_order')->orderBy('id')->get() : collect();
+
+        $mediaAssets = MediaAsset::query()
+            ->when(trim($this->librarySearch) !== '', fn ($q) => $q->where('title', 'like', '%' . trim($this->librarySearch) . '%'))
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get();
+
+        $totalDurationSeconds = (int) $items->sum('duration_seconds');
+
+        return [
+            'live' => $live,
+            'playlists' => $playlists,
+            'playlist' => $playlist,
+            'items' => $items,
+            'mediaAssets' => $mediaAssets,
+            'uploadedFiles' => $this->getUploadedServerFiles(),
+            'totalDurationSeconds' => $totalDurationSeconds,
+            'currentPlayoutItem' => $live['current_playout_item'] ?? null,
+        ];
     }
 }

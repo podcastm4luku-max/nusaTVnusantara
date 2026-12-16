@@ -433,4 +433,57 @@ class NusaTvPortalTest extends TestCase
             @unlink(public_path('storage/' . $savedPath));
         }
     }
+
+    public function test_playout_client_auto_chains_clips_and_continuous_loop(): void
+    {
+        $admin = User::query()->where('email', 'admin@detikambon.com')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get('/admin/playout-playlists')
+            ->assertOk()
+            ->assertSee('Playout Client — NUSA TV Indonesia', false)
+            ->assertSee('Tambahkan ke Channel 1', false)
+            ->assertSee('Rapikan & Susun Jam Otomatis', false);
+
+        // Verify continuous loop after end of short playlist
+        $playlist = \App\Models\PlayoutPlaylist::query()->create([
+            'name' => 'Loop Hiburan Test',
+            'broadcast_date' => '2026-12-16',
+            'mode' => 'auto',
+            'is_loop' => true,
+            'is_active' => true,
+            'status' => 'playing',
+        ]);
+
+        $c1 = \App\Models\PlayoutItem::query()->create([
+            'playout_playlist_id' => $playlist->id,
+            'title' => 'Lagu 1',
+            'item_type' => 'program',
+            'scheduled_start' => '14:00:00',
+            'scheduled_end' => '14:03:00',
+            'video_file' => 'playout-media/lagu-1.mp3',
+            'sort_order' => 1,
+        ]);
+
+        $c2 = \App\Models\PlayoutItem::query()->create([
+            'playout_playlist_id' => $playlist->id,
+            'title' => 'Lagu 2',
+            'item_type' => 'program',
+            'scheduled_start' => '14:03:00',
+            'scheduled_end' => '14:06:00',
+            'video_file' => 'playout-media/lagu-2.mp3',
+            'sort_order' => 2,
+        ]);
+
+        \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 16, 14, 7, 0, 'Asia/Jayapura'));
+        try {
+            $this->getJson('/api/broadcast/live-status')
+                ->assertOk()
+                ->assertJsonPath('current_playout_item.id', $c1->id)
+                ->assertJsonPath('current_playout_item.elapsed_seconds', 60)
+                ->assertJsonPath('next_playout_item.id', $c2->id);
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+    }
 }

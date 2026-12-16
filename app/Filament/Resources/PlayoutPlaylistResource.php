@@ -18,7 +18,7 @@ class PlayoutPlaylistResource extends Resource
 
     protected static ?string $navigationGroup = 'Control Room & Playout';
 
-    protected static ?string $navigationLabel = 'Playlist & Rundown';
+    protected static ?string $navigationLabel = 'Playlist & Playout Client';
 
     protected static ?int $navigationSort = 4;
 
