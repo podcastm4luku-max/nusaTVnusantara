@@ -89,6 +89,16 @@ class ManagePlayoutPlaylists extends Page
         $this->newPlaylistStart = $nowWit->format('H:00:00');
 
         if ($active) {
+            // If stuck in MANUAL mode on an already-expired clip, auto-restore AUTO WIT schedule sync
+            if (strtoupper((string) BroadcastSetting::getValue('playout_mode', 'AUTO')) === 'MANUAL') {
+                $stuckPlaying = $active->items->firstWhere('status', 'playing');
+                if ($stuckPlaying && $this->isItemExpiredByWitClock($stuckPlaying, $nowWit)) {
+                    BroadcastSetting::setValue('playout_mode', 'AUTO', 'playout');
+                    $active->update(['mode' => 'auto']);
+                    app(BroadcastScheduleService::class)->getLiveStatus($nowWit);
+                    $active->refresh();
+                }
+            }
             $this->loadPlaylistState($active);
         } else {
             $this->broadcastDate = $nowWit->toDateString();
