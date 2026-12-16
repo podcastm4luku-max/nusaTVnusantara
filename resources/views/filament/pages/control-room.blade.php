@@ -456,6 +456,27 @@
                                     allow="autoplay; fullscreen"
                                     allowfullscreen>
                                 </iframe>
+                            @elseif ($playingItem->playable_video_type === 'audio')
+                                <div class="mcr-monitor-standby">
+                                    <span class="mcr-badge mcr-badge-playing" style="margin-bottom: 10px;">
+                                        🎵 AUDIO / MP3 ON AIR
+                                    </span>
+                                    <div style="font-size: 18px; font-weight: 800; color: #ffffff;">
+                                        {{ $playingItem->title }}
+                                    </div>
+                                    <div class="mcr-mono" style="margin-top: 4px; font-size: 12px; color: #34d399;">
+                                        {{ $playingItem->video_label }}
+                                    </div>
+                                    <audio
+                                        controls
+                                        autoplay
+                                        muted
+                                        playsinline
+                                        loop
+                                        src="{{ $playingItem->playable_video_url }}"
+                                        style="margin-top: 16px; width: 100%; max-width: 380px;">
+                                    </audio>
+                                </div>
                             @else
                                 <video
                                     controls

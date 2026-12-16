@@ -375,4 +375,62 @@ class NusaTvPortalTest extends TestCase
         @unlink($fullPath);
         @unlink(public_path('storage/' . $savedPath));
     }
+
+    public function test_chunked_upload_and_playout_support_mp3_audio(): void
+    {
+        $admin = User::query()->where('email', 'admin@detikambon.com')->firstOrFail();
+        $chunk = \Illuminate\Http\UploadedFile::fake()->createWithContent('hiburan-ambon.mp3', str_repeat('M', 2048));
+
+        $res = $this->actingAs($admin)
+            ->postJson('/admin/upload-video-chunk', [
+                'chunk' => $chunk,
+                'upload_id' => 'mp3_' . uniqid(),
+                'chunk_index' => 0,
+                'total_chunks' => 1,
+                'file_name' => 'hiburan-ambon.mp3',
+                'file_size' => 2048,
+                'directory' => 'playout-media',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('done', true);
+
+        $savedPath = $res->json('path');
+        $this->assertStringEndsWith('.mp3', $savedPath);
+
+        $nowWit = \Carbon\Carbon::create(2026, 12, 16, 14, 30, 0, 'Asia/Jayapura');
+        \Carbon\Carbon::setTestNow($nowWit);
+
+        try {
+            $playlist = \App\Models\PlayoutPlaylist::query()->create([
+                'name' => 'Playlist Hiburan MP3',
+                'broadcast_date' => '2026-12-16',
+                'mode' => 'auto',
+                'is_loop' => true,
+                'is_active' => true,
+                'status' => 'scheduled',
+            ]);
+
+            \App\Models\PlayoutItem::query()->create([
+                'playout_playlist_id' => $playlist->id,
+                'title' => 'Hiburan Musik Ambon',
+                'item_type' => 'program',
+                'scheduled_start' => '14:00:00',
+                'scheduled_end' => '17:00:00',
+                'video_file' => $savedPath,
+                'sort_order' => 1,
+                'status' => 'waiting',
+            ]);
+
+            $this->getJson('/api/broadcast/live-status')
+                ->assertOk()
+                ->assertJsonPath('current_playout_item.title', 'Hiburan Musik Ambon')
+                ->assertJsonPath('current_playout_item.video_type', 'audio')
+                ->assertJsonPath('current_playout_item.has_video', true);
+        } finally {
+            \Carbon\Carbon::setTestNow();
+            @unlink(storage_path('app/public/' . $savedPath));
+            @unlink(public_path('storage/' . $savedPath));
+        }
+    }
 }

@@ -14,6 +14,10 @@
                 if (this.state.startsWith('http') || this.state.startsWith('/')) return this.state;
                 return '/storage/' + this.state;
             },
+            get isAudio() {
+                const src = String(this.fileName || this.state || '').toLowerCase();
+                return /\.(mp3|wav|m4a|aac|ogg)(\?.*)?$/.test(src);
+            },
             formatBytes(bytes) {
                 if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(2) + ' GB';
                 if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
@@ -27,15 +31,15 @@
                 this.statusText = '';
 
                 if (file.size > this.maxBytes) {
-                    this.errorText = 'Ukuran video melebihi batas maksimal 1 GB (' + this.formatBytes(file.size) + ').';
+                    this.errorText = 'Ukuran file melebihi batas maksimal 1 GB (' + this.formatBytes(file.size) + ').';
                     event.target.value = '';
                     return;
                 }
 
                 const ext = file.name.split('.').pop()?.toLowerCase() || '';
-                const allowed = ['mp4', 'webm', 'mov', 'mkv', 'ogv', 'm4v'];
+                const allowed = ['mp4', 'webm', 'mov', 'mkv', 'ogv', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'ogg'];
                 if (!allowed.includes(ext)) {
-                    this.errorText = 'Format file tidak didukung. Gunakan MP4, WebM, MOV, MKV, atau OGV.';
+                    this.errorText = 'Format file tidak didukung. Gunakan MP4, WebM, MOV, MKV, OGV, atau MP3, WAV, M4A, AAC, OGG.';
                     event.target.value = '';
                     return;
                 }
@@ -109,14 +113,14 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z"/>
             </svg>
             <p class="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">
-                {{ $uploadPrompt ?? 'Seret & Lepas video berita di sini atau' }} <span class="font-bold text-primary-600 underline">Pilih File Video</span>
+                {{ $uploadPrompt ?? 'Seret & Lepas video/audio di sini atau' }} <span class="font-bold text-primary-600 underline">Pilih File Media</span>
             </p>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                MP4, WebM, MOV, MKV • Kapasitas hingga 1 GB (Upload bertahap otomatis)
+                MP4, WebM, MOV, MKV, MP3, WAV, M4A • Kapasitas hingga 1 GB (Upload bertahap otomatis)
             </p>
             <input
                 type="file"
-                accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/ogg,.mp4,.webm,.mov,.mkv,.ogv,.m4v"
+                accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/ogg,audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4,audio/aac,.mp4,.webm,.mov,.mkv,.ogv,.m4v,.mp3,.wav,.m4a,.aac,.ogg"
                 @change="handleFile($event)"
                 class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             />
@@ -134,16 +138,16 @@
             <p class="mt-1.5 text-xs text-gray-600 dark:text-gray-400" x-text="statusText"></p>
         </div>
 
-        {{-- Video Preview Box (Once Uploaded / Existing) --}}
+        {{-- Media Preview Box (Once Uploaded / Existing) --}}
         <div x-show="previewUrl && !uploading" x-cloak class="overflow-hidden rounded-xl border border-gray-300 bg-black shadow-sm dark:border-gray-700" style="background:#020617;border:1px solid #334155;">
             <div class="flex items-center justify-between px-3.5 py-2 text-xs text-white" style="background:#0f172a;color:#ffffff;">
-                <span class="truncate font-semibold" x-text="fileName || state"></span>
+                <span class="truncate font-semibold" x-text="(isAudio ? '🎵 ' : '🎬 ') + (fileName || state)"></span>
                 <div class="flex items-center gap-2 shrink-0">
                     <label class="cursor-pointer rounded px-2.5 py-1 text-[11px] font-bold" style="background:#334155;color:#ffffff;">
-                        Ganti Video
+                        Ganti File
                         <input
                             type="file"
-                            accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/ogg,.mp4,.webm,.mov,.mkv,.ogv,.m4v"
+                            accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/ogg,audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4,audio/aac,.mp4,.webm,.mov,.mkv,.ogv,.m4v,.mp3,.wav,.m4a,.aac,.ogg"
                             @change="handleFile($event)"
                             class="hidden"
                         />
@@ -154,7 +158,15 @@
                     </button>
                 </div>
             </div>
-            <video controls preload="metadata" :src="previewUrl" class="aspect-video w-full bg-black object-contain"></video>
+            <template x-if="isAudio">
+                <div style="padding:20px;background:radial-gradient(circle at top,#172554,#020617);display:flex;flex-direction:column;gap:10px;align-items:center;">
+                    <div style="font-size:12px;font-weight:700;color:#7dd3fc;">AUDIO SIARAN SIAP DIPUTAR (MP3 / AUDIO)</div>
+                    <audio controls preload="metadata" :src="previewUrl" style="width:100%;max-width:520px;"></audio>
+                </div>
+            </template>
+            <template x-if="!isAudio">
+                <video controls preload="metadata" :src="previewUrl" class="aspect-video w-full bg-black object-contain"></video>
+            </template>
             <div x-show="statusText" class="px-3.5 py-1.5 text-xs font-semibold" style="background:#064e3b;color:#6ee7b7;" x-text="'✓ ' + statusText"></div>
         </div>
 

@@ -12,7 +12,7 @@ class ChunkedVideoUploadController extends Controller
 {
     private const MAX_FILE_BYTES = 1073741824; // 1 GB (1024 * 1024 * 1024)
 
-    private const ALLOWED_EXTENSIONS = ['mp4', 'webm', 'mov', 'mkv', 'ogv', 'm4v'];
+    private const ALLOWED_EXTENSIONS = ['mp4', 'webm', 'mov', 'mkv', 'ogv', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'ogg'];
 
     public function upload(Request $request): JsonResponse
     {
@@ -32,7 +32,7 @@ class ChunkedVideoUploadController extends Controller
         if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
             return response()->json([
                 'ok' => false,
-                'message' => 'Format video tidak didukung. Gunakan MP4, WebM, MOV, MKV, atau OGV.',
+                'message' => 'Format file tidak didukung. Gunakan video (MP4, WebM, MOV, MKV, OGV) atau audio (MP3, WAV, M4A, AAC, OGG).',
             ], 422);
         }
 

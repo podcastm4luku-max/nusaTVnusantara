@@ -106,18 +106,18 @@ class PlayoutPlaylistResource extends Resource
                         ])
                         ->default('waiting'),
                     Forms\Components\ViewField::make('video_file')
-                        ->label('Upload Video Siaran (MP4 / WebM / MOV, Maks. 1 GB)')
+                        ->label('Upload Video / Audio Siaran (MP4 / WebM / MOV / MP3, Maks. 1 GB)')
                         ->view('filament.forms.chunked-video-upload')
                         ->viewData([
                             'directory' => 'playout-media',
-                            'uploadPrompt' => 'Seret & Lepas video acara di sini atau',
+                            'uploadPrompt' => 'Seret & Lepas video atau audio MP3 acara di sini atau',
                         ])
-                        ->helperText('Video yang diunggah akan otomatis diputar di Player Website sesuai Jam Mulai–Selesai WIT.')
+                        ->helperText('Video atau audio MP3 yang diunggah akan otomatis diputar di Player Website sesuai Jam Mulai–Selesai WIT.')
                         ->columnSpanFull(),
                     Forms\Components\TextInput::make('video_url')
-                        ->label('Atau URL Video (MP4 / HLS .m3u8 / YouTube)')
-                        ->placeholder('https://.../video.mp4 atau https://www.youtube.com/watch?v=...')
-                        ->helperText('Opsional jika video berasal dari tautan eksternal / YouTube (tidak perlu upload file di atas).')
+                        ->label('Atau URL Video / Audio (MP4 / MP3 / HLS .m3u8 / YouTube)')
+                        ->placeholder('https://.../video.mp4, https://.../musik.mp3, atau https://www.youtube.com/watch?v=...')
+                        ->helperText('Opsional jika media berasal dari tautan eksternal / YouTube (tidak perlu upload file di atas).')
                         ->columnSpanFull(),
                 ])
                 ->columnSpanFull(),

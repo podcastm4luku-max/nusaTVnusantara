@@ -55,11 +55,11 @@ class MediaAssetResource extends Resource
                 ->columnSpanFull(),
 
             Forms\Components\ViewField::make('file_path')
-                ->label('Upload File Video Siaran (MP4 / WebM / MOV, Maks. 1 GB)')
+                ->label('Upload File Video / Audio Siaran (MP4 / WebM / MOV / MP3, Maks. 1 GB)')
                 ->view('filament.forms.chunked-video-upload')
                 ->viewData([
                     'directory' => 'playout-media',
-                    'uploadPrompt' => 'Seret & Lepas video materi siaran di sini atau',
+                    'uploadPrompt' => 'Seret & Lepas video atau audio MP3 siaran di sini atau',
                 ])
                 ->columnSpanFull(),
 

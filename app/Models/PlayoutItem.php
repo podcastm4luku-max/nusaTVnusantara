@@ -162,6 +162,11 @@ class PlayoutItem extends Model
             return null;
         }
 
+        $path = strtolower((string) parse_url($url, PHP_URL_PATH));
+        if (preg_match('/\.(mp3|wav|m4a|aac|ogg)$/', $path)) {
+            return 'audio';
+        }
+
         if (filled($this->video_file) || ($this->mediaAsset && filled($this->mediaAsset->file_path) && blank($this->video_url))) {
             return 'mp4';
         }
@@ -174,7 +179,6 @@ class PlayoutItem extends Model
             return 'youtube';
         }
 
-        $path = strtolower((string) parse_url($url, PHP_URL_PATH));
         if (preg_match('/\.(mp4|webm|mov|m4v|ogv|mkv)$/', $path)) {
             return 'mp4';
         }

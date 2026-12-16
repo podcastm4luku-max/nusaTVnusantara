@@ -80,7 +80,34 @@
                                             title="Playout Terjadwal {{ $stationName }}">
                                         </iframe>
                                     </template>
-                                    <template x-if="activePlayoutVideoType !== 'youtube' && activePlayoutVideoType !== 'iframe'">
+                                    <template x-if="activePlayoutVideoType === 'audio'">
+                                        <div class="relative flex h-full w-full flex-col items-center justify-center overflow-hidden p-6 text-center">
+                                            <img src="{{ asset('images/tv/studio-hero.jpg') }}" alt="Studio {{ $stationName }}" class="absolute inset-0 h-full w-full object-cover opacity-35">
+                                            <div class="absolute inset-0 bg-gradient-to-t from-[#06122e] via-[#0b225c]/80 to-[#06122e]/60"></div>
+                                            <div class="relative z-10 flex w-full max-w-xl flex-col items-center">
+                                                <span class="inline-flex items-center gap-2 rounded-full bg-[#e11d48] px-3.5 py-1 text-[11px] font-black tracking-widest text-white uppercase shadow-lg">
+                                                    <span class="h-2 w-2 rounded-full bg-white animate-ping"></span>
+                                                    🎵 SIARAN AUDIO / MUSIK ON AIR
+                                                </span>
+                                                <h3 class="mt-3 font-display text-2xl font-bold text-white sm:text-3xl" x-text="currentPlayout?.title || 'Siaran Audio NUSA TV'"></h3>
+                                                <p class="mt-1 font-mono text-xs font-bold text-amber-300" x-text="currentPlayout?.time_range || ''"></p>
+                                                <div class="mt-5 w-full rounded-2xl border border-sky-300/30 bg-black/60 p-3 backdrop-blur">
+                                                    <audio
+                                                        x-ref="playoutVideo"
+                                                        controls
+                                                        autoplay
+                                                        playsinline
+                                                        :muted="isMuted"
+                                                        @ended="onPlayoutVideoEnded()"
+                                                        @volumechange="isMuted = $event.target.muted"
+                                                        class="w-full">
+                                                        Browser Anda tidak mendukung pemutar audio HTML5.
+                                                    </audio>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </template>
+                                    <template x-if="activePlayoutVideoType !== 'youtube' && activePlayoutVideoType !== 'iframe' && activePlayoutVideoType !== 'audio'">
                                         <video
                                             x-ref="playoutVideo"
                                             controls
