@@ -122,6 +122,29 @@
                 <img src="{{ asset('images/tv/studio-hero.jpg') }}" alt="" class="h-full w-full object-cover">
             </div>
         </template>
+
+        {{-- Bottom Broadcast Running Text Ticker (TV Mode — Only on /live) --}}
+        @if ($breakingNews->isNotEmpty())
+            <div class="fixed bottom-0 left-0 right-0 z-30 border-t-2 border-[#e11d48] bg-gradient-to-r from-[#07163b]/95 via-[#0e2a70]/95 to-[#07163b]/95 backdrop-blur-md shadow-2xl">
+                <div class="flex w-full items-center overflow-hidden">
+                    <div class="relative z-10 flex shrink-0 items-center gap-2 bg-[#e11d48] px-4 py-2.5 text-xs font-black tracking-widest text-white uppercase shadow-lg">
+                        <span class="h-2 w-2 rounded-full bg-white animate-pulse"></span>
+                        <span>BREAKING</span>
+                    </div>
+                    <div class="ticker-wrap relative flex-1 overflow-hidden py-2.5 pl-4">
+                        <div class="ticker-track flex w-max items-center gap-12 animate-marquee">
+                            @foreach ($breakingNews->concat($breakingNews) as $ticker)
+                                <span class="inline-flex items-center gap-2.5 text-sm font-semibold text-white whitespace-nowrap">
+                                    <span class="rounded bg-amber-400/20 px-2 py-0.5 text-[11px] font-extrabold tracking-wider text-amber-300 uppercase border border-amber-300/35">{{ $ticker->label }}</span>
+                                    <span>{{ $ticker->content }}</span>
+                                    <span class="text-rose-400">•</span>
+                                </span>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
     </div>
 </body>
 </html>

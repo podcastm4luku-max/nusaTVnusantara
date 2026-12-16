@@ -65,7 +65,9 @@ class NusaTvPortalTest extends TestCase
             ->assertDontSee('Auto Playout Rundown', false)
             ->assertDontSee('Tayangan Ulang Terbaru', false)
             ->assertDontSee('Siaran Langsung NUSA TV', false)
-            ->assertSee('tvFullscreen: true', false);
+            ->assertSee('tvFullscreen: true', false)
+            ->assertSee('animate-marquee', false)
+            ->assertSee('BREAKING', false);
 
         $this->getJson('/api/broadcast/live-status')
             ->assertOk()
