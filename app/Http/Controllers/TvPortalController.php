@@ -109,6 +109,7 @@ class TvPortalController extends Controller
             'stationSubtitle' => BroadcastSetting::getValue('station_subtitle', 'Media Digital Detik Ambon'),
             'stationTagline' => BroadcastSetting::getValue('station_tagline', 'INFORMASI • INSPIRASI • SUARA MALUKU'),
             'liveStreamUrl' => $live['live_url'],
+            'liveEmbedUrl' => \App\Models\PlayoutItem::buildLiveEmbedUrl((string) $live['live_url']),
             'liveHlsUrl' => BroadcastSetting::getValue('live_hls_url', 'https://stream.detikambon.com/hls/live/ch1-live-2026.m3u8'),
             'liveStreamKey' => BroadcastSetting::getValue('live_stream_key', 'ch1-live-2026'),
             'liveRtmpUrl' => BroadcastSetting::getValue('nginx_rtmp_endpoint', 'rtmp://127.0.0.1:1935/live'),

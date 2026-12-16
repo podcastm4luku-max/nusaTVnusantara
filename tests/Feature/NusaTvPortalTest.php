@@ -486,4 +486,26 @@ class NusaTvPortalTest extends TestCase
             \Carbon\Carbon::setTestNow();
         }
     }
+
+    public function test_youtube_url_handle_video_id_and_stream_key_connect_to_youtube_embed(): void
+    {
+        // 1. YouTube Live Stream Key (e.g. rbvv-cqxr-v02v-sc5f-azwr)
+        $fromKey = \App\Models\PlayoutItem::normalizeExternalMediaInput('rbvv-cqxr-v02v-sc5f-azwr');
+        $this->assertTrue($fromKey['is_stream_key']);
+        $this->assertStringContainsString('https://www.youtube.com/embed/live_stream?channel=UC', $fromKey['url']);
+        $this->assertSame('rbvv-cqxr-v02v-sc5f-azwr', \App\Models\BroadcastSetting::getValue('youtube_stream_key'));
+
+        // 2. YouTube Live URL without https://
+        $fromLive = \App\Models\PlayoutItem::normalizeExternalMediaInput('youtube.com/live/dQw4w9WgXcQ');
+        $this->assertSame('https://www.youtube.com/watch?v=dQw4w9WgXcQ', $fromLive['url']);
+
+        // 3. Bare 11-char YouTube Video ID
+        $fromId = \App\Models\PlayoutItem::normalizeExternalMediaInput('dQw4w9WgXcQ');
+        $this->assertSame('https://www.youtube.com/watch?v=dQw4w9WgXcQ', $fromId['url']);
+
+        // 4. PlayoutItem resolves stream key / live_stream embed as type 'youtube'
+        $item = new \App\Models\PlayoutItem(['video_url' => $fromKey['url']]);
+        $this->assertSame('youtube', $item->playable_video_type);
+        $this->assertTrue($item->has_video);
+    }
 }

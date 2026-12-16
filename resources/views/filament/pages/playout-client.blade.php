@@ -968,16 +968,38 @@
                     <div x-show="uploadError" x-cloak style="margin: 0 16px 14px; padding: 10px 14px; border-radius: 8px; background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 700;" x-text="uploadError"></div>
                 </div>
 
-                {{-- TAB 2: Quick URL Add --}}
-                <div x-show="activeTab === 'url'" x-cloak style="padding: 16px;">
+                {{-- TAB 2: Quick URL / YouTube / Stream Key Add --}}
+                <div x-show="activeTab === 'url'" x-cloak style="padding: 16px;" x-data="{
+                    rawInput: $wire.$entangle('urlSource'),
+                    get detectHint() {
+                        const v = String(this.rawInput || '').trim();
+                        if (!v) return '';
+                        if (/^[a-z0-9]{4}(?:-[a-z0-9]{4}){3,4}$/i.test(v)) {
+                            return '🔴 Stream Key YouTube terdeteksi — otomatis disimpan & dihubungkan langsung ke YouTube Live Embed Channel!';
+                        }
+                        if (/(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i.test(v) || /^[A-Za-z0-9_-]{11}$/.test(v)) {
+                            return '✅ Video / Live YouTube terdeteksi — otomatis terhubung langsung ke Player YouTube!';
+                        }
+                        if (v.startsWith('@') || /^UC[A-Za-z0-9_-]{22}$/.test(v) || /youtube\.com\/(?:@|channel\/)/i.test(v)) {
+                            return '📺 Channel YouTube terdeteksi — otomatis terhubung ke Siaran Live YouTube Channel!';
+                        }
+                        if (/\.(mp3|wav|m4a|aac|ogg)(\?.*)?$/i.test(v)) {
+                            return '🎵 URL Audio terdeteksi — siap diputar di Player!';
+                        }
+                        if (/\.(mp4|webm|mov|m3u8)(\?.*)?$/i.test(v)) {
+                            return '🎬 URL Video / HLS terdeteksi — siap diputar di Player!';
+                        }
+                        return '🔗 Tautan media siap dihubungkan ke Playlist.';
+                    }
+                }">
                     <form wire:submit.prevent="addUrlClip" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-                        <div class="pc-field" style="flex: 1 1 200px;">
+                        <div class="pc-field" style="flex: 1 1 190px;">
                             <label>Judul Acara / Klip</label>
-                            <input type="text" wire:model="urlTitle" class="pc-input" placeholder="Contoh: Dialog Maluku Episode 12">
+                            <input type="text" wire:model="urlTitle" class="pc-input" placeholder="Contoh: Live Hiburan">
                         </div>
-                        <div class="pc-field" style="flex: 2 1 280px;">
-                            <label>URL Video / Audio (YouTube / MP4 / MP3 / HLS .m3u8)</label>
-                            <input type="url" wire:model="urlSource" class="pc-input" placeholder="https://www.youtube.com/watch?v=... atau https://.../video.mp4" required>
+                        <div class="pc-field" style="flex: 2 1 300px;">
+                            <label>URL YouTube / Live / Stream Key / MP4 / MP3</label>
+                            <input type="text" wire:model="urlSource" class="pc-input" placeholder="Tempel link YouTube, Video ID, @channel, Stream Key (xxxx-xxxx-...), atau URL MP4/MP3" required>
                         </div>
                         <div class="pc-field" style="width: 110px;">
                             <label>Durasi (MM:SS)</label>
@@ -987,16 +1009,20 @@
                             <label>Jenis</label>
                             <select wire:model="urlType" class="pc-input">
                                 <option value="program">Program</option>
+                                <option value="live">Live Studio</option>
                                 <option value="commercial">Iklan</option>
                                 <option value="bumper">Bumper</option>
                                 <option value="breaking">Breaking</option>
-                                <option value="live">Live</option>
                             </select>
                         </div>
                         <button type="submit" class="pc-btn-sm pc-btn-emerald" style="height: 34px; padding: 0 16px;">
                             ⬆ Tambahkan ke Playlist
                         </button>
                     </form>
+                    <div x-show="detectHint" x-cloak style="margin-top: 8px; padding: 7px 12px; border-radius: 7px; background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; font-size: 12px; font-weight: 700;" x-text="detectHint"></div>
+                    <div style="margin-top: 6px; font-size: 11px; color: #475569;">
+                        Mendukung langsung: <strong>Link YouTube</strong> (<code>youtube.com/watch?v=...</code>, <code>youtube.com/live/...</code>, <code>youtu.be/...</code>), <strong>@Channel YouTube</strong>, <strong>Stream Key YouTube</strong> (<code>xxxx-xxxx-xxxx-xxxx-xxxx</code>), <strong>MP4 / MP3 / HLS (.m3u8)</strong>.
+                    </div>
                 </div>
 
                 {{-- TAB 3: Existing Server Files & Media Library Clip Browser (Like Bottom Table in Photo!) --}}

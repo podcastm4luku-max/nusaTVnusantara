@@ -205,7 +205,7 @@ window.nusaLivePlayer = function (config) {
         buildEmbedUrl(item) {
             if (!item || !item.video_url) return '';
             let url = item.video_url;
-            if (item.video_type === 'youtube') {
+            if (item.video_type === 'youtube' && !url.includes('embed/live_stream')) {
                 const elapsed = Math.max(0, Math.floor(Number(item.elapsed_seconds || 0)));
                 const sep = url.includes('?') ? '&' : '?';
                 if (elapsed > 2 && !url.includes('start=')) {

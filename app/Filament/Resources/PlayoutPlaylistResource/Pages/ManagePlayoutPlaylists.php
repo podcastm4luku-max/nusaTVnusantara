@@ -304,25 +304,41 @@ class ManagePlayoutPlaylists extends Page
             return;
         }
 
-        $url = trim($this->urlSource);
-        if ($url === '') {
-            Notification::make()->title('Masukkan URL Video / Audio terlebih dahulu')->warning()->send();
+        $rawInput = trim($this->urlSource);
+        if ($rawInput === '') {
+            Notification::make()->title('Masukkan URL YouTube, Stream Key, atau tautan Video/MP3 terlebih dahulu')->warning()->send();
 
             return;
         }
 
-        $title = trim($this->urlTitle) !== '' ? trim($this->urlTitle) : $this->prettifyFilename((string) parse_url($url, PHP_URL_PATH) ?: 'Siaran URL');
+        $resolved = PlayoutItem::normalizeExternalMediaInput($rawInput);
+        $url = $resolved['url'];
+        $defaultTitle = match ($resolved['kind']) {
+            'youtube_stream_key', 'youtube_live' => 'Live Streaming YouTube',
+            'youtube_video' => 'Siaran YouTube',
+            default => $this->prettifyFilename((string) parse_url($url, PHP_URL_PATH) ?: 'Siaran URL'),
+        };
+
+        $title = trim($this->urlTitle) !== '' ? trim($this->urlTitle) : $defaultTitle;
         $dur = self::parseDurationInput($this->urlDuration, 300);
 
         [$startStr, $order] = $this->resolveNextStartAndOrder($playlist);
         $startSec = PlayoutItem::timeToSeconds($startStr);
         $endStr = self::secondsToTime($startSec + $dur);
 
+        $itemType = in_array($this->urlType, ['program', 'commercial', 'bumper', 'breaking', 'live'], true)
+            ? $this->urlType
+            : 'program';
+
+        if ($resolved['kind'] === 'youtube_stream_key' && $itemType === 'program') {
+            $itemType = 'live';
+        }
+
         PlayoutItem::query()->create([
             'playout_playlist_id' => $playlist->id,
             'video_url' => $url,
             'title' => $title,
-            'item_type' => in_array($this->urlType, ['program', 'commercial', 'bumper', 'breaking', 'live'], true) ? $this->urlType : 'program',
+            'item_type' => $itemType,
             'scheduled_start' => $startStr,
             'scheduled_end' => $endStr,
             'duration_seconds' => $dur,
@@ -332,6 +348,25 @@ class ManagePlayoutPlaylists extends Page
 
         $this->urlTitle = '';
         $this->urlSource = '';
+
+        if ($resolved['is_stream_key']) {
+            Notification::make()
+                ->title("Terhubung ke YouTube Live ({$title})")
+                ->body("Stream Key tersimpan untuk RTMP YouTube (rtmp://a.rtmp.youtube.com/live2) & Player Website otomatis dihubungkan ke Live Embed Channel ({$resolved['channel_id']}).")
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        if (in_array($resolved['kind'], ['youtube_video', 'youtube_live'], true)) {
+            Notification::make()
+                ->title("Terhubung langsung ke YouTube: {$title}")
+                ->success()
+                ->send();
+
+            return;
+        }
 
         Notification::make()->title("Ditambahkan: {$title}")->success()->send();
     }

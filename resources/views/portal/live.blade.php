@@ -144,7 +144,7 @@
 
                             <template x-if="playerMode === 'watch_embed'">
                                 <iframe
-                                    src="{{ $liveStreamUrl }}"
+                                    src="{{ $liveEmbedUrl ?? $liveStreamUrl }}"
                                     width="100%"
                                     height="100%"
                                     class="h-full w-full border-0"

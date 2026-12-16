@@ -139,10 +139,10 @@
                                 <video x-ref="hlsVideo" controls autoplay muted playsinline poster="{{ asset('images/tv/studio-hero.jpg') }}" class="h-full w-full bg-black object-contain"></video>
                             </template>
 
-                            {{-- Direct Live Detik Ambon Viewer Page (watch.html?stream=ch1-live-2026, NO Login!) --}}
+                            {{-- Direct Live YouTube / Stream Embed Player --}}
                             <template x-if="playerMode === 'watch_embed'">
                                 <iframe
-                                    src="{{ $liveStreamUrl }}"
+                                    src="{{ $liveEmbedUrl ?? $liveStreamUrl }}"
                                     class="h-full w-full border-0"
                                     allow="autoplay; fullscreen; picture-in-picture"
                                     allowfullscreen

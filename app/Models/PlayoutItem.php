@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 
 class PlayoutItem extends Model
@@ -128,6 +130,174 @@ class PlayoutItem extends Model
         return $this->belongsTo(TvProgram::class);
     }
 
+    public const DEFAULT_YOUTUBE_CHANNEL_ID = 'UCuHB7l28Yzel2BP_2NI5Pzw';
+
+    public static function isYouTubeStreamKey(string $value): bool
+    {
+        return (bool) preg_match('/^[a-z0-9]{4}(?:-[a-z0-9]{4}){3,4}$/i', trim($value));
+    }
+
+    public static function resolveYouTubeChannelId(?string $input = null, bool $allowNetwork = true): string
+    {
+        $raw = trim((string) $input);
+
+        if (preg_match('/(UC[A-Za-z0-9_-]{22})/', $raw, $m)) {
+            return $m[1];
+        }
+
+        $handle = null;
+        if (preg_match('/@([A-Za-z0-9._-]+)/', $raw, $m)) {
+            $handle = '@' . $m[1];
+        }
+
+        if ($handle !== null && $allowNetwork) {
+            $cached = Cache::remember('yt_channel_id_' . md5(strtolower($handle)), 86400, function () use ($handle): ?string {
+                try {
+                    $resp = Http::timeout(5)
+                        ->withHeaders(['User-Agent' => 'Mozilla/5.0'])
+                        ->get('https://www.youtube.com/' . $handle);
+
+                    if ($resp->ok()) {
+                        $body = $resp->body();
+                        if (preg_match('/"(?:externalId|channelId)":"(UC[A-Za-z0-9_-]{22})"/', $body, $cm)) {
+                            return $cm[1];
+                        }
+                        if (preg_match('/channel\/(UC[A-Za-z0-9_-]{22})/', $body, $cm)) {
+                            return $cm[1];
+                        }
+                    }
+                } catch (\Throwable) {
+                    // Fallback below
+                }
+
+                return null;
+            });
+
+            if (is_string($cached) && preg_match('/^UC[A-Za-z0-9_-]{22}$/', $cached)) {
+                return $cached;
+            }
+        }
+
+        $saved = trim((string) BroadcastSetting::getValue('youtube_channel_id', ''));
+        if (preg_match('/^UC[A-Za-z0-9_-]{22}$/', $saved)) {
+            return $saved;
+        }
+
+        return self::DEFAULT_YOUTUBE_CHANNEL_ID;
+    }
+
+    public static function buildLiveEmbedUrl(?string $liveUrl): string
+    {
+        $raw = trim((string) $liveUrl);
+        if ($raw === '' || ! str_contains(strtolower($raw), 'youtube.com')) {
+            return $raw;
+        }
+
+        if (str_contains(strtolower($raw), 'youtube.com/embed/')) {
+            return $raw;
+        }
+
+        if (preg_match('/(?:youtube\.com\/(?:watch\?.*?v=|live\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $raw, $m)) {
+            return 'https://www.youtube.com/embed/' . $m[1] . '?autoplay=1&mute=1&rel=0&modestbranding=1&enablejsapi=1';
+        }
+
+        $channelId = self::resolveYouTubeChannelId($raw, false);
+
+        return 'https://www.youtube.com/embed/live_stream?channel=' . $channelId . '&autoplay=1&mute=1&rel=0&modestbranding=1&enablejsapi=1';
+    }
+
+    /**
+     * Normalize any YouTube link, video ID, @handle, stream key, or direct media URL
+     * into a ready-to-play URL for the web player & Control Room.
+     */
+    public static function normalizeExternalMediaInput(string $input): array
+    {
+        $raw = trim($input);
+
+        // 1. YouTube Live Stream Key (e.g. rbvv-cqxr-v02v-sc5f-azwr)
+        if (self::isYouTubeStreamKey($raw)) {
+            $stationLiveUrl = (string) BroadcastSetting::getValue('live_stream_url', 'https://www.youtube.com/@detikambon-q8l/streams');
+            $channelId = self::resolveYouTubeChannelId($stationLiveUrl);
+            BroadcastSetting::setValue('youtube_stream_key', $raw, 'streaming');
+            BroadcastSetting::setValue('youtube_rtmp_url', 'rtmp://a.rtmp.youtube.com/live2', 'streaming');
+            BroadcastSetting::setValue('youtube_channel_id', $channelId, 'streaming');
+
+            return [
+                'url' => 'https://www.youtube.com/embed/live_stream?channel=' . $channelId . '&autoplay=1&mute=1&rel=0&modestbranding=1&enablejsapi=1',
+                'is_stream_key' => true,
+                'stream_key' => $raw,
+                'channel_id' => $channelId,
+                'kind' => 'youtube_stream_key',
+            ];
+        }
+
+        // 2. Bare 11-character YouTube Video ID (e.g. dQw4w9WgXcQ)
+        if (preg_match('/^[A-Za-z0-9_-]{11}$/', $raw)) {
+            return [
+                'url' => 'https://www.youtube.com/watch?v=' . $raw,
+                'is_stream_key' => false,
+                'stream_key' => null,
+                'channel_id' => null,
+                'kind' => 'youtube_video',
+            ];
+        }
+
+        // 3. YouTube live_stream embed URL already provided
+        if (str_contains(strtolower($raw), 'youtube.com/embed/live_stream')) {
+            $url = str_starts_with($raw, 'http') ? $raw : ('https://' . ltrim($raw, '/'));
+
+            return [
+                'url' => $url,
+                'is_stream_key' => false,
+                'stream_key' => null,
+                'channel_id' => self::resolveYouTubeChannelId($url),
+                'kind' => 'youtube_live',
+            ];
+        }
+
+        // 4. Standard YouTube video / live / shorts / embed / youtu.be URL (with or without https://)
+        if (preg_match('/(?:youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $raw, $m)) {
+            return [
+                'url' => 'https://www.youtube.com/watch?v=' . $m[1],
+                'is_stream_key' => false,
+                'stream_key' => null,
+                'channel_id' => null,
+                'kind' => 'youtube_video',
+            ];
+        }
+
+        // 5. YouTube Channel URL, Channel ID (UC...), or @handle
+        if (
+            preg_match('/^UC[A-Za-z0-9_-]{22}$/', $raw)
+            || str_starts_with($raw, '@')
+            || (str_contains(strtolower($raw), 'youtube.com/') && (str_contains($raw, '/@') || str_contains($raw, '/channel/')))
+        ) {
+            $channelId = self::resolveYouTubeChannelId($raw);
+            BroadcastSetting::setValue('youtube_channel_id', $channelId, 'streaming');
+
+            return [
+                'url' => 'https://www.youtube.com/embed/live_stream?channel=' . $channelId . '&autoplay=1&mute=1&rel=0&modestbranding=1&enablejsapi=1',
+                'is_stream_key' => false,
+                'stream_key' => null,
+                'channel_id' => $channelId,
+                'kind' => 'youtube_live',
+            ];
+        }
+
+        // 6. Regular external URL (auto-prepend https:// if user omitted scheme)
+        if (! str_starts_with($raw, 'http://') && ! str_starts_with($raw, 'https://') && ! str_starts_with($raw, '/')) {
+            $raw = 'https://' . ltrim($raw, '/');
+        }
+
+        return [
+            'url' => $raw,
+            'is_stream_key' => false,
+            'stream_key' => null,
+            'channel_id' => null,
+            'kind' => 'direct',
+        ];
+    }
+
     public function getPlayableVideoUrlAttribute(): ?string
     {
         if (filled($this->video_file)) {
@@ -141,8 +311,33 @@ class PlayoutItem extends Model
 
         if (filled($this->video_url)) {
             $url = trim((string) $this->video_url);
-            if (preg_match('/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $url, $m)) {
+
+            if (self::isYouTubeStreamKey($url)) {
+                $channelId = self::resolveYouTubeChannelId((string) BroadcastSetting::getValue('live_stream_url', ''));
+
+                return 'https://www.youtube.com/embed/live_stream?channel=' . $channelId . '&autoplay=1&mute=1&rel=0&modestbranding=1&enablejsapi=1';
+            }
+
+            if (str_contains(strtolower($url), 'youtube.com/embed/live_stream')) {
+                return $url;
+            }
+
+            if (preg_match('/(?:youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $url, $m)) {
                 return 'https://www.youtube.com/embed/' . $m[1] . '?autoplay=1&mute=1&rel=0&modestbranding=1&enablejsapi=1';
+            }
+
+            if (preg_match('/^[A-Za-z0-9_-]{11}$/', $url)) {
+                return 'https://www.youtube.com/embed/' . $url . '?autoplay=1&mute=1&rel=0&modestbranding=1&enablejsapi=1';
+            }
+
+            if (
+                preg_match('/^UC[A-Za-z0-9_-]{22}$/', $url)
+                || str_starts_with($url, '@')
+                || (str_contains(strtolower($url), 'youtube.com/') && (str_contains($url, '/@') || str_contains($url, '/channel/')))
+            ) {
+                $channelId = self::resolveYouTubeChannelId($url);
+
+                return 'https://www.youtube.com/embed/live_stream?channel=' . $channelId . '&autoplay=1&mute=1&rel=0&modestbranding=1&enablejsapi=1';
             }
 
             return $url;
