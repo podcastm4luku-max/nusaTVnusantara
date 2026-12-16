@@ -14,6 +14,7 @@ use App\Models\RedaksiContact;
 use App\Models\TeamMember;
 use App\Models\TvProgram;
 use App\Models\Video;
+use App\Services\AiportVideoAiService;
 use App\Services\BroadcastScheduleService;
 use App\Services\FalVideoAiService;
 use App\Services\IndonesianVoiceTtsService;
@@ -30,6 +31,7 @@ class TvPortalController extends Controller
 {
     public function __construct(
         protected BroadcastScheduleService $scheduleService,
+        protected AiportVideoAiService $aiportVideoAi,
         protected FalVideoAiService $falVideoAi,
         protected IndonesianVoiceTtsService $voiceTts
     ) {}
@@ -445,11 +447,19 @@ class TvPortalController extends Controller
                 ->get()
             : collect();
 
+        $activeProvider = $this->resolveVideoAiProvider();
+        $aiConfigured = $activeProvider === 'aiport'
+            ? $this->aiportVideoAi->isConfigured()
+            : $this->falVideoAi->isConfigured();
+        $aiProviderLabel = $activeProvider === 'aiport' ? 'AIport (aiport.id)' : 'fal.ai';
+
         return view('portal.production-room', array_merge($this->sharedData(), [
             'program' => $program,
             'articles' => $articles,
             'videos' => $videos,
-            'falConfigured' => $this->falVideoAi->isConfigured(),
+            'falConfigured' => $aiConfigured,
+            'aiProvider' => $activeProvider,
+            'aiProviderLabel' => $aiProviderLabel,
             'voiceCatalog' => array_values(IndonesianVoiceTtsService::voiceCatalog()),
         ]));
     }
@@ -571,6 +581,30 @@ class TvPortalController extends Controller
         ], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
+    protected function resolveVideoAiProvider(): string
+    {
+        $configured = strtolower(trim((string) BroadcastSetting::getValue(
+            'video_ai_provider',
+            (string) config('services.video_ai.provider', 'auto')
+        )));
+
+        if ($configured === 'aiport') {
+            return 'aiport';
+        }
+        if ($configured === 'fal') {
+            return 'fal';
+        }
+
+        if ($this->aiportVideoAi->isConfigured()) {
+            return 'aiport';
+        }
+        if ($this->falVideoAi->isConfigured()) {
+            return 'fal';
+        }
+
+        return 'aiport';
+    }
+
     public function productionAiGenerate(Request $request): JsonResponse
     {
         if (! session('production_room_unlocked', false)) {
@@ -578,11 +612,12 @@ class TvPortalController extends Controller
         }
 
         $validated = $request->validate([
-            'prompt' => 'required|string|max:1500',
+            'prompt' => 'required|string|max:15000',
             'image_source' => 'nullable|string|max:6000000',
             'animation_mode' => 'nullable|string|in:auto,presenter,field,cinematic,video',
-            'aspect_ratio' => 'nullable|string|in:16:9,9:16,1:1,4:5',
+            'aspect_ratio' => 'nullable|string|in:16:9,9:16,1:1,4:5,4:3,3:4',
             'duration' => 'nullable|string|max:10',
+            'resolution' => 'nullable|string|in:480p,720p,1080p',
             'camera_movement' => 'nullable|string|max:80',
             'focal_region' => 'nullable|string|max:80',
             'voice_id' => 'nullable|string|max:60',
@@ -590,7 +625,10 @@ class TvPortalController extends Controller
             'voice_pitch' => 'nullable|integer|min:-20|max:20',
         ]);
 
-        $result = $this->falVideoAi->submitJob($validated, (string) $request->getHost());
+        $provider = $this->resolveVideoAiProvider();
+        $result = $provider === 'aiport'
+            ? $this->aiportVideoAi->submitJob($validated)
+            : $this->falVideoAi->submitJob($validated, (string) $request->getHost());
 
         return response()->json($result, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
@@ -604,7 +642,10 @@ class TvPortalController extends Controller
         $statusUrl = (string) $request->query('status_url', '');
         $responseUrl = (string) $request->query('response_url', '');
 
-        $result = $this->falVideoAi->pollJob($statusUrl, $responseUrl);
+        $aiportPrefix = $this->aiportVideoAi->getBaseUrl() . '/v1/jobs/';
+        $result = str_starts_with($statusUrl, $aiportPrefix)
+            ? $this->aiportVideoAi->pollJob($statusUrl)
+            : $this->falVideoAi->pollJob($statusUrl, $responseUrl);
 
         return response()->json($result, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }

@@ -338,8 +338,12 @@
                                                 <label class="block text-[10px] font-bold tracking-wider text-slate-400 uppercase">Durasi</label>
                                                 <select x-model="videoPrecision.output.duration"
                                                     class="mt-1.5 w-full rounded-lg border border-white/10 bg-[#151820] px-2 py-1.5 text-[11px] font-semibold text-white focus:border-blue-400 focus:outline-none">
+                                                    <option value="4d">4d</option>
                                                     <option value="5d">5d</option>
+                                                    <option value="6d">6d</option>
+                                                    <option value="8d">8d</option>
                                                     <option value="10d">10d</option>
+                                                    <option value="12d">12d</option>
                                                     <option value="15d">15d</option>
                                                     <option value="30d">30d</option>
                                                 </select>
@@ -824,7 +828,7 @@
                                             <button type="button" @click="renderCloudAiVideo()" :disabled="cloudAiRendering"
                                                 class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold disabled:opacity-60 transition"
                                                 :class="falConfigured ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30' : 'border-purple-400/35 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25'"
-                                                title="Render Video AI HD Fotorealistik via API fal.ai">
+                                                :title="'Render Video AI HD Fotorealistik via ' + aiProviderLabel">
                                                 <span x-text="cloudAiRendering ? '⏳ Render AI...' : '⚡ Render AI HD'"></span>
                                             </button>
 
@@ -893,7 +897,7 @@
                                         </div>
                                         <div x-show="falConfigured && !cloudAiMessage && !cloudVideoUrl && !cloudAiRendering" x-cloak
                                             class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-400/25 bg-blue-500/10 px-2.5 py-1.5 text-[11px] text-blue-200">
-                                            <span>Saat ini menampilkan <strong>Preview Cepat</strong>. Klik <strong>⚡ Render AI HD</strong> untuk menghasilkan video MP4 presenter fotorealistik via <strong>fal.ai</strong>.</span>
+                                            <span>Saat ini menampilkan <strong>Preview Cepat</strong>. Klik <strong>⚡ Render AI HD</strong> untuk menghasilkan video MP4 presenter fotorealistik via <strong x-text="aiProviderLabel"></strong>.</span>
                                             <button type="button" @click="renderCloudAiVideo()"
                                                 class="rounded-md bg-emerald-500 px-2.5 py-1 text-[10px] font-extrabold text-[#07163b] hover:bg-emerald-400 transition">
                                                 ⚡ Render Sekarang
@@ -1123,6 +1127,8 @@
                 aiStatusUrl: @json(route('production.ai.status', [], false)),
                 csrfToken: @json(csrf_token()),
                 falConfigured: @json((bool) ($falConfigured ?? false)),
+                aiProvider: @json((string) ($aiProvider ?? 'aiport')),
+                aiProviderLabel: @json((string) ($aiProviderLabel ?? 'AIport (aiport.id)')),
                 cloudAiRendering: false,
                 cloudAiMessage: '',
                 cloudAiError: false,
@@ -1805,7 +1811,7 @@
                     this.stopCloudPoll();
                     this.cloudAiError = false;
                     this.cloudAiRendering = true;
-                    this.cloudAiMessage = 'Menyiapkan foto & naskah untuk API Video AI (fal.ai)...';
+                    this.cloudAiMessage = `Menyiapkan foto & naskah untuk API Video AI (${this.aiProviderLabel})...`;
 
                     const payload = this.activeResult.precisionPayload;
                     const compactImage = await this.compressImageForUpload(this.activeResult.thumb || '/images/tv/studio-hero.jpg');
@@ -1823,7 +1829,7 @@
                     };
 
                     try {
-                        this.cloudAiMessage = 'Mengirim permintaan render ke fal.ai...';
+                        this.cloudAiMessage = `Mengunggah foto & mengirim permintaan render ke ${this.aiProviderLabel}...`;
                         const res = await fetch(this.aiGenerateUrl, {
                             method: 'POST',
                             credentials: 'same-origin',
@@ -1865,12 +1871,13 @@
                         if (!data.status_url || !data.response_url) {
                             this.cloudAiRendering = false;
                             this.cloudAiError = true;
-                            this.cloudAiMessage = 'Antrean fal.ai tidak mengembalikan URL status.';
+                            this.cloudAiMessage = `Antrean ${this.aiProviderLabel} tidak mengembalikan URL status.`;
                             return;
                         }
 
-                        const modeText = data.mode === 'presenter' ? 'Presenter Lip-Sync' : 'Foto ke Video';
-                        this.cloudAiMessage = `⏳ Antrean Video AI (${modeText} • ${data.model}) sedang diproses...`;
+                        const modeText = data.mode === 'presenter' ? 'Presenter' : 'Foto ke Video';
+                        const durInfo = data.duration ? ` • ${data.duration}d` : '';
+                        this.cloudAiMessage = `⏳ Antrean Video AI (${this.aiProviderLabel} • ${modeText} • ${data.model}${durInfo}) sedang diproses...`;
 
                         const statusUrl = data.status_url;
                         const responseUrl = data.response_url;
@@ -1897,7 +1904,7 @@
                                 if (!pollData.ok || pollData.status === 'FAILED') {
                                     this.stopCloudPoll();
                                     this.cloudAiError = true;
-                                    this.cloudAiMessage = pollData.message || 'Render Video AI gagal di server fal.ai.';
+                                    this.cloudAiMessage = pollData.message || `Render Video AI gagal di server ${this.aiProviderLabel}.`;
                                     return;
                                 }
 

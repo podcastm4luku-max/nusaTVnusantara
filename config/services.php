@@ -31,6 +31,17 @@ return [
         ],
     ],
 
+    'video_ai' => [
+        'provider' => env('VIDEO_AI_PROVIDER', 'auto'),
+    ],
+
+    'aiport' => [
+        'key' => env('AIPORT_API_KEY', ''),
+        'model' => env('AIPORT_VIDEO_MODEL', 'minimax-h3-enhanced-img2video'),
+        'resolution' => env('AIPORT_VIDEO_RESOLUTION', '720p'),
+        'base_url' => env('AIPORT_BASE_URL', 'https://aiport.id'),
+    ],
+
     'fal' => [
         'key' => env('FAL_KEY', ''),
         'presenter_model' => env('FAL_PRESENTER_MODEL', 'fal-ai/kling-video/ai-avatar/v2/standard'),

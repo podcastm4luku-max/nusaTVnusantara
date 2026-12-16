@@ -35,13 +35,19 @@ class BroadcastSettingsPage extends Page implements HasForms
             'live_stream_url', 'live_stream_source_label', 'live_stream_key', 'live_hls_url', 'nginx_rtmp_endpoint',
             'vps_srt_host', 'vps_srt_port', 'vps_srt_latency_ms', 'vps_srt_passphrase',
             'studio_address', 'redaksi_email', 'redaksi_phone', 'redaksi_whatsapp',
-            'production_room_password', 'fal_api_key', 'fal_presenter_model', 'fal_video_model',
+            'production_room_password',
+            'video_ai_provider', 'aiport_api_key', 'aiport_video_model', 'aiport_video_resolution',
+            'fal_api_key', 'fal_presenter_model', 'fal_video_model',
         ];
 
         $values = [];
         foreach ($keys as $key) {
             $default = match ($key) {
                 'production_room_password' => 'produksi2026',
+                'video_ai_provider' => (string) config('services.video_ai.provider', 'auto'),
+                'aiport_api_key' => (string) config('services.aiport.key', ''),
+                'aiport_video_model' => (string) config('services.aiport.model', 'minimax-h3-enhanced-img2video'),
+                'aiport_video_resolution' => (string) config('services.aiport.resolution', '720p'),
                 'fal_api_key' => (string) config('services.fal.key', ''),
                 'fal_presenter_model' => (string) config('services.fal.presenter_model', 'fal-ai/kling-video/ai-avatar/v2/standard'),
                 'fal_video_model' => (string) config('services.fal.video_model', 'fal-ai/kling-video/v1.6/standard/image-to-video'),
@@ -136,12 +142,40 @@ class BroadcastSettingsPage extends Page implements HasForms
                             ->required()
                             ->extraInputAttributes(['autocomplete' => 'off'])
                             ->helperText('Password ini diminta setiap kali pengunjung membuka menu Ruang Produksi pada navbar utama (default: produksi2026).'),
-                        Forms\Components\TextInput::make('fal_api_key')
-                            ->label('API Key fal.ai (FAL_KEY)')
+                        Forms\Components\Select::make('video_ai_provider')
+                            ->label('Provider Video AI Aktif')
+                            ->options([
+                                'auto' => 'Otomatis (Prioritaskan AIport jika diisi, lalu fal.ai)',
+                                'aiport' => 'AIport (aiport.id — Top Up QRIS / OVO)',
+                                'fal' => 'fal.ai (Queue API USD)',
+                            ])
+                            ->default('auto')
+                            ->required()
+                            ->helperText('Pilih AIport untuk memakai API Key dari aiport.id dengan dukungan durasi 4–15 detik.'),
+                        Forms\Components\TextInput::make('aiport_api_key')
+                            ->label('API Key AIport (AIPORT_API_KEY)')
                             ->password()
                             ->revealable()
                             ->extraInputAttributes(['autocomplete' => 'new-password'])
-                            ->helperText('Bisa diisi di sini atau lewat Terminal cPanel: php artisan nusatv:video-ai --key="KEY_ANDA" --test'),
+                            ->helperText('Ambil dari menu API keys di aiport.id, atau atur via CLI: php artisan nusatv:video-ai --provider=aiport --aiport-key="KEY_ANDA" --test'),
+                        Forms\Components\TextInput::make('aiport_video_model')
+                            ->label('Model Video AIport (Image to Video)')
+                            ->placeholder('minimax-h3-enhanced-img2video')
+                            ->helperText('Default: minimax-h3-enhanced-img2video (otomatis menghasilkan video + audio, durasi 4–15 detik).'),
+                        Forms\Components\Select::make('aiport_video_resolution')
+                            ->label('Resolusi Video AIport')
+                            ->options([
+                                '720p' => '720p (HD — Rekomendasi Siaran & Hemat)',
+                                '1080p' => '1080p (Full HD)',
+                                '480p' => '480p (Cepat & Hemat)',
+                            ])
+                            ->default('720p'),
+                        Forms\Components\TextInput::make('fal_api_key')
+                            ->label('API Key fal.ai (FAL_KEY — Opsional)')
+                            ->password()
+                            ->revealable()
+                            ->extraInputAttributes(['autocomplete' => 'new-password'])
+                            ->helperText('Cadangan jika menggunakan provider fal.ai.'),
                         Forms\Components\TextInput::make('fal_presenter_model')
                             ->label('Model Presenter Lip-Sync (fal.ai)')
                             ->placeholder('fal-ai/kling-video/ai-avatar/v2/standard')
