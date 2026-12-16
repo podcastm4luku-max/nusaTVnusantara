@@ -823,8 +823,24 @@ class ManagePlayoutPlaylists extends Page
             return;
         }
 
-        // Shift target to start RIGHT NOW and chain all subsequent items sequentially so AUTO clock plays it immediately
+        // If cutting in immediately before the previous clip ended, end the previous clip at $nowStr so Breaking News takes over cleanly!
         $cursorSec = PlayoutItem::timeToSeconds($nowStr);
+        if ($targetIdx > 0) {
+            $prev = $items[$targetIdx - 1];
+            $prevStartSec = PlayoutItem::timeToSeconds((string) $prev->scheduled_start);
+            $prevEndSec = filled($prev->scheduled_end)
+                ? PlayoutItem::timeToSeconds((string) $prev->scheduled_end)
+                : ($prevStartSec + max(60, (int) ($prev->duration_seconds ?: 180))) % 86400;
+            $prevDur = $prevEndSec > $prevStartSec ? ($prevEndSec - $prevStartSec) : (($prevEndSec + 86400) - $prevStartSec);
+            $prevElapsed = ($cursorSec - $prevStartSec + 86400) % 86400;
+            if ($prevElapsed > 0 && $prevElapsed < $prevDur) {
+                $prev->scheduled_end = $nowStr;
+                $prev->duration_seconds = $prevElapsed;
+                $prev->saveQuietly();
+            }
+        }
+
+        // Shift target to start RIGHT NOW and chain all subsequent items sequentially so AUTO clock plays it immediately
         for ($i = $targetIdx; $i < $items->count(); $i++) {
             $row = $items[$i];
             $dur = max(10, (int) ($row->duration_seconds ?: 180));
