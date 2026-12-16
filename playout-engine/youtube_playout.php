@@ -306,8 +306,8 @@ function buildAudioToYoutubeCommand(string $ffmpegBin, string $bgImage, string $
     return "{$bin} -hide_banner -loglevel warning {$videoInput} {$seekFlag}-re -i {$audio} "
         . '-map 0:v:0 -map 1:a:0 -shortest -t ' . max(10, $durationCap) . ' '
         . '-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p" '
-        . '-c:v libx264 -preset veryfast -tune stillimage -b:v 1500k -maxrate 1500k -bufsize 3000k -g 60 -keyint_min 60 -r 30 '
-        . '-c:a aac -b:a 128k -ar 44100 -ac 2 -f flv ' . $target;
+        . '-c:v libx264 -preset veryfast -tune stillimage -pix_fmt yuv420p -b:v 1500k -maxrate 1500k -bufsize 3000k -g 60 -keyint_min 60 -sc_threshold 0 -r 30 '
+        . '-c:a aac -b:a 128k -ar 44100 -ac 2 -flvflags no_duration_filesize -f flv ' . $target;
 }
 
 function buildVideoToYoutubeCommand(string $ffmpegBin, string $videoFile, string $rtmpTarget, int $seekSec, int $durationCap, bool $hasAudio): string
@@ -320,15 +320,15 @@ function buildVideoToYoutubeCommand(string $ffmpegBin, string $videoFile, string
     if ($hasAudio) {
         return "{$bin} -hide_banner -loglevel warning {$seekFlag}-re -i {$video} -t " . max(10, $durationCap) . ' '
             . '-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" '
-            . '-c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k -g 60 -keyint_min 60 '
-            . '-c:a aac -b:a 128k -ar 44100 -ac 2 -f flv ' . $target;
+            . '-c:v libx264 -preset veryfast -pix_fmt yuv420p -b:v 2500k -maxrate 2500k -bufsize 5000k -g 60 -keyint_min 60 -sc_threshold 0 '
+            . '-c:a aac -b:a 128k -ar 44100 -ac 2 -flvflags no_duration_filesize -f flv ' . $target;
     }
 
     return "{$bin} -hide_banner -loglevel warning {$seekFlag}-re -i {$video} -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 "
         . '-map 0:v:0 -map 1:a:0 -shortest -t ' . max(10, $durationCap) . ' '
         . '-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" '
-        . '-c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k -g 60 -keyint_min 60 '
-        . '-c:a aac -b:a 128k -ar 44100 -ac 2 -f flv ' . $target;
+        . '-c:v libx264 -preset veryfast -pix_fmt yuv420p -b:v 2500k -maxrate 2500k -bufsize 5000k -g 60 -keyint_min 60 -sc_threshold 0 '
+        . '-c:a aac -b:a 128k -ar 44100 -ac 2 -flvflags no_duration_filesize -f flv ' . $target;
 }
 
 function streamStandbySlide(string $ffmpegBin, string $bgImage, string $rtmpTarget, int $seconds, string $apiBase, string $apiToken, string $title): void
@@ -347,8 +347,8 @@ function streamStandbySlide(string $ffmpegBin, string $bgImage, string $rtmpTarg
     $cmd = "{$bin} -hide_banner -loglevel warning {$videoInput} -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 "
         . "-map 0:v:0 -map 1:a:0 -t {$seconds} "
         . '-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p" '
-        . '-c:v libx264 -preset veryfast -tune stillimage -b:v 1500k -maxrate 1500k -bufsize 3000k -g 60 -keyint_min 60 -r 30 '
-        . '-c:a aac -b:a 128k -ar 44100 -ac 2 -f flv ' . $target;
+        . '-c:v libx264 -preset veryfast -tune stillimage -pix_fmt yuv420p -b:v 1500k -maxrate 1500k -bufsize 3000k -g 60 -keyint_min 60 -sc_threshold 0 -r 30 '
+        . '-c:a aac -b:a 128k -ar 44100 -ac 2 -flvflags no_duration_filesize -f flv ' . $target;
 
     runFfmpegWatched($cmd, $apiBase, $apiToken, 0, $title);
 }
@@ -373,6 +373,7 @@ function runFfmpegWatched(string $cmd, string $apiBase, string $apiToken, int $e
         fclose($pipes[0]);
     }
 
+    $startedAt = time();
     $lastCheck = time();
     $lastHeartbeat = time();
 
@@ -416,7 +417,11 @@ function runFfmpegWatched(string $cmd, string $apiBase, string $apiToken, int $e
         usleep(400000);
     }
 
-    proc_close($proc);
+    $exitCode = proc_close($proc);
+    if (time() - $startedAt < 3) {
+        logMsg("FFmpeg berhenti cepat (exit={$exitCode}). Menunggu 4 detik sebelum coba ulang...");
+        sleep(4);
+    }
 }
 
 function terminateProcess($proc, int $pid): void
