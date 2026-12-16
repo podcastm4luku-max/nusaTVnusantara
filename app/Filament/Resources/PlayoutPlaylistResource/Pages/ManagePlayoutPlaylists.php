@@ -419,7 +419,12 @@ class ManagePlayoutPlaylists extends Page
         $this->recalculateScheduleTimes();
 
         if ($playNow) {
-            $this->playItemNow($created->id);
+            $this->scheduleItemImmediateAuto($playlist, $created);
+
+            Notification::make()
+                ->title("ON AIR Sekarang (Sesuai Jam WIT): {$title}")
+                ->success()
+                ->send();
 
             return;
         }
@@ -484,7 +489,12 @@ class ManagePlayoutPlaylists extends Page
         $this->recalculateScheduleTimes();
 
         if ($playNow) {
-            $this->playItemNow($created->id);
+            $this->scheduleItemImmediateAuto($playlist, $created);
+
+            Notification::make()
+                ->title("ON AIR Sekarang (Sesuai Jam WIT): {$title}")
+                ->success()
+                ->send();
 
             return;
         }
@@ -761,6 +771,85 @@ class ManagePlayoutPlaylists extends Page
         }
     }
 
+    protected function isItemExpiredByWitClock(PlayoutItem $item, ?Carbon $now = null): bool
+    {
+        $now = $now ?? Carbon::now('Asia/Jayapura');
+        $startSec = PlayoutItem::timeToSeconds((string) $item->scheduled_start);
+        $endSec = filled($item->scheduled_end)
+            ? PlayoutItem::timeToSeconds((string) $item->scheduled_end)
+            : ($startSec + max(60, (int) ($item->duration_seconds ?: 300))) % 86400;
+
+        $durationSec = $endSec > $startSec ? ($endSec - $startSec) : (($endSec + 86400) - $startSec);
+        $nowSec = ($now->hour * 3600) + ($now->minute * 60) + $now->second;
+
+        // If currently inside its active window, it is NOT expired
+        $elapsed = ($nowSec - $startSec + 86400) % 86400;
+        if ($elapsed < $durationSec) {
+            return false;
+        }
+
+        $startH = intdiv($startSec, 3600);
+        $startM = intdiv($startSec % 3600, 60);
+        $startS = $startSec % 60;
+        $nowB = (($now->hour < 5 ? $now->hour + 24 : $now->hour) * 3600) + ($now->minute * 60) + $now->second;
+        $startB = (($startH < 5 ? $startH + 24 : $startH) * 3600) + ($startM * 60) + $startS;
+        $endB = $startB + $durationSec;
+
+        return $nowB >= $endB;
+    }
+
+    protected function isItemInCurrentWitWindow(PlayoutItem $item, ?Carbon $now = null): bool
+    {
+        $now = $now ?? Carbon::now('Asia/Jayapura');
+        $startSec = PlayoutItem::timeToSeconds((string) $item->scheduled_start);
+        $endSec = filled($item->scheduled_end)
+            ? PlayoutItem::timeToSeconds((string) $item->scheduled_end)
+            : ($startSec + max(60, (int) ($item->duration_seconds ?: 300))) % 86400;
+
+        $durationSec = $endSec > $startSec ? ($endSec - $startSec) : (($endSec + 86400) - $startSec);
+        $nowSec = ($now->hour * 3600) + ($now->minute * 60) + $now->second;
+        $elapsed = ($nowSec - $startSec + 86400) % 86400;
+
+        return $elapsed < $durationSec;
+    }
+
+    protected function scheduleItemImmediateAuto(PlayoutPlaylist $playlist, PlayoutItem $target): void
+    {
+        $now = Carbon::now('Asia/Jayapura');
+        $nowStr = $now->format('H:i:s');
+        $items = $playlist->items()->orderBy('sort_order')->orderBy('id')->get()->values();
+        $targetIdx = $items->search(fn (PlayoutItem $i) => $i->id === $target->id);
+        if ($targetIdx === false) {
+            return;
+        }
+
+        // Shift target to start RIGHT NOW and chain all subsequent items sequentially so AUTO clock plays it immediately
+        $cursorSec = PlayoutItem::timeToSeconds($nowStr);
+        for ($i = $targetIdx; $i < $items->count(); $i++) {
+            $row = $items[$i];
+            $dur = max(10, (int) ($row->duration_seconds ?: 180));
+            $row->scheduled_start = self::secondsToTime($cursorSec);
+            $row->scheduled_end = self::secondsToTime($cursorSec + $dur);
+            $row->duration_seconds = $dur;
+            $row->saveQuietly();
+            $cursorSec = ($cursorSec + $dur) % 86400;
+        }
+
+        if (! $playlist->is_active) {
+            $playlist->update(['is_active' => true]);
+            $this->playlistActive = true;
+        }
+
+        BroadcastSetting::setValue('playout_mode', 'AUTO', 'playout');
+        BroadcastSetting::setValue('playout_status', 'PLAY', 'playout');
+        BroadcastSetting::setValue('emergency_live', '0', 'playout');
+        $playlist->update(['mode' => 'auto', 'status' => 'playing']);
+        $this->playlistMode = 'auto';
+
+        // Trigger immediate WIT sync
+        app(BroadcastScheduleService::class)->getLiveStatus($now);
+    }
+
     public function playItemNow(int $itemId): void
     {
         $playlist = $this->getCurrentPlaylist();
@@ -768,51 +857,78 @@ class ManagePlayoutPlaylists extends Page
             return;
         }
 
-        $items = $playlist->items()->orderBy('sort_order')->orderBy('id')->get()->values();
-        $targetIdx = $items->search(fn (PlayoutItem $i) => $i->id === $itemId);
-        if ($targetIdx === false) {
+        $item = PlayoutItem::query()
+            ->where('playout_playlist_id', $playlist->id)
+            ->find($itemId);
+
+        if (! $item) {
             return;
         }
 
         $now = Carbon::now('Asia/Jayapura');
+        $startLabel = substr((string) $item->scheduled_start, 0, 5);
+        $endLabel = substr((string) ($item->scheduled_end ?: $item->scheduled_start), 0, 5);
+
+        if ($this->isItemExpiredByWitClock($item, $now)) {
+            Notification::make()
+                ->title('Tidak dapat diputar — Sudah melewati jam tayang')
+                ->body("\"{$item->title}\" ({$startLabel}–{$endLabel} WIT) sudah lewat. Siaran otomatis mengikuti jadwal jam WIT saat ini.")
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if (! $this->isItemInCurrentWitWindow($item, $now)) {
+            Notification::make()
+                ->title('Menunggu Jam Tayang')
+                ->body("\"{$item->title}\" akan diputar otomatis tepat pukul {$startLabel} WIT sesuai jadwal.")
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         if (! $playlist->is_active) {
             $playlist->update(['is_active' => true]);
             $this->playlistActive = true;
         }
 
-        foreach ($items as $idx => $item) {
-            if ($idx < $targetIdx) {
-                $item->update(['status' => 'completed']);
-            } elseif ($idx === $targetIdx) {
-                $item->update(['status' => 'playing', 'actual_started_at' => $now]);
-            } elseif ($idx === $targetIdx + 1 || ($targetIdx === $items->count() - 1 && $idx === 0 && $playlist->is_loop)) {
-                $item->update(['status' => 'next']);
-            } else {
-                $item->update(['status' => 'waiting']);
-            }
-        }
-
-        BroadcastSetting::setValue('playout_mode', 'MANUAL', 'playout');
+        BroadcastSetting::setValue('playout_mode', 'AUTO', 'playout');
         BroadcastSetting::setValue('playout_status', 'PLAY', 'playout');
         BroadcastSetting::setValue('emergency_live', '0', 'playout');
-        $playlist->update(['mode' => 'manual', 'status' => 'playing']);
-        $this->playlistMode = 'manual';
+        $playlist->update(['mode' => 'auto', 'status' => 'playing']);
+        $this->playlistMode = 'auto';
 
-        $target = $items[$targetIdx];
+        app(BroadcastScheduleService::class)->getLiveStatus($now);
+
         Notification::make()
-            ->title("ON AIR Sekarang: {$target->title}")
+            ->title("ON AIR sesuai jadwal WIT: {$item->title}")
             ->success()
             ->send();
     }
 
     public function transportPlay(): void
     {
+        $playlist = $this->getCurrentPlaylist();
+        if ($playlist && ! $playlist->is_active) {
+            $playlist->update(['is_active' => true]);
+            $this->playlistActive = true;
+        }
+
+        BroadcastSetting::setValue('playout_mode', 'AUTO', 'playout');
         BroadcastSetting::setValue('playout_status', 'PLAY', 'playout');
         BroadcastSetting::setValue('emergency_live', '0', 'playout');
-        $this->getCurrentPlaylist()?->update(['status' => 'playing']);
+        $playlist?->update(['mode' => 'auto', 'status' => 'playing']);
+        $this->playlistMode = 'auto';
 
-        Notification::make()->title('Playout: PLAY (ON AIR)')->success()->send();
+        app(BroadcastScheduleService::class)->getLiveStatus();
+
+        Notification::make()
+            ->title('Playout: PLAY (AUTO — Sesuai Jam WIT)')
+            ->body('Siaran otomatis memutar acara sesuai waktu WIT sekarang.')
+            ->success()
+            ->send();
     }
 
     public function transportPause(): void
@@ -825,16 +941,8 @@ class ManagePlayoutPlaylists extends Page
 
     public function transportNext(): void
     {
-        $playlist = $this->getCurrentPlaylist();
-        if (! $playlist || $playlist->items->isEmpty()) {
-            return;
-        }
-
-        $items = $playlist->items->values();
-        $playingIdx = $items->search(fn (PlayoutItem $i) => $i->status === 'playing');
-        $nextIdx = $playingIdx === false ? 0 : (($playingIdx + 1) % $items->count());
-
-        $this->playItemNow($items[$nextIdx]->id);
+        // Re-sync strictly to current WIT clock so schedule stays accurate
+        $this->transportPlay();
     }
 
     public function transportToggleMode(): void
@@ -929,11 +1037,24 @@ class ManagePlayoutPlaylists extends Page
             }
         }
 
+        $now = Carbon::now('Asia/Jayapura');
+        $itemLocks = [];
+        foreach ($items as $row) {
+            if ($this->isItemInCurrentWitWindow($row, $now)) {
+                $itemLocks[$row->id] = 'active';
+            } elseif ($this->isItemExpiredByWitClock($row, $now)) {
+                $itemLocks[$row->id] = 'expired';
+            } else {
+                $itemLocks[$row->id] = 'upcoming';
+            }
+        }
+
         return [
             'live' => $live,
             'playlists' => $playlists,
             'playlist' => $playlist,
             'items' => $items,
+            'itemLocks' => $itemLocks,
             'mediaAssets' => $mediaAssets,
             'uploadedFiles' => $this->getUploadedServerFiles(),
             'totalDurationSeconds' => $totalDurationSeconds,

@@ -558,6 +558,11 @@
                         this.remainingSec -= 1;
                     }
                 }, 1000);
+                setInterval(() => {
+                    if (!this.editingId && !this.insertAfterId && !this.uploading && !this.insertUploading && !this.detecting && !this.previewClip) {
+                        $wire.$refresh();
+                    }
+                }, 10000);
             },
             formatHms(totalSec) {
                 const s = Math.max(0, Math.floor(Number(totalSec || 0)));
@@ -895,17 +900,14 @@
             {{-- 2. Broadcast Transport Controls + Digital Clock (Like AirBox/PlayBox) --}}
             <div class="pc-transport">
                 <div class="pc-deck-buttons">
-                    <button type="button" wire:click="transportNext" class="pc-deck-btn" title="Pindah ke Klip Berikutnya">
-                        ⏭ Next
+                    <button type="button" wire:click="transportPlay" class="pc-deck-btn {{ $live['playout_status'] === 'PLAY' && $live['playout_mode'] === 'AUTO' ? 'pc-deck-btn-play' : '' }}" title="Putar otomatis sesuai jam tayang WIT sekarang">
+                        ▶ Play Sesuai Jam WIT
                     </button>
                     <button type="button" wire:click="transportPause" class="pc-deck-btn {{ $live['playout_status'] === 'PAUSED' ? 'pc-deck-btn-pause' : '' }}" title="Jeda Playout">
                         ⏸ Pause
                     </button>
-                    <button type="button" wire:click="transportPlay" class="pc-deck-btn {{ $live['playout_status'] === 'PLAY' ? 'pc-deck-btn-play' : '' }}" title="Mulai / Lanjutkan Playout">
-                        ▶ Play
-                    </button>
-                    <button type="button" wire:click="transportToggleMode" class="pc-deck-btn pc-deck-btn-auto" title="Ganti Mode AUTO / MANUAL">
-                        ⚙ Mode: {{ strtoupper($playlistMode) }}
+                    <button type="button" wire:click="transportNext" class="pc-deck-btn pc-deck-btn-auto" title="Sinkronkan ulang ke jadwal jam WIT saat ini">
+                        🕒 Sinkron Jam WIT
                     </button>
                     <button
                         type="button"
@@ -1123,10 +1125,19 @@
                                                 <button type="button" @click="editingId = null" class="pc-icon-btn" title="Batal">✕</button>
                                             </div>
                                         </template>
+                                        @php
+                                            $lockState = $itemLocks[$item->id] ?? 'upcoming';
+                                        @endphp
                                         <template x-if="editingId !== {{ $item->id }}">
                                             <div class="pc-row-actions">
                                                 <button type="button" @click="openInsertAfter({{ $item->id }})" class="pc-icon-btn pc-icon-btn-insert" title="Sisipkan Video Breaking News / Live Berita tepat setelah baris ini">＋</button>
-                                                <button type="button" wire:click="playItemNow({{ $item->id }})" class="pc-icon-btn pc-icon-btn-play" title="Putar Klip Ini Sekarang">▶</button>
+                                                @if ($lockState === 'expired')
+                                                    <button type="button" disabled class="pc-icon-btn" style="background:#e2e8f0;color:#94a3b8;border-color:#cbd5e1;cursor:not-allowed;opacity:0.75;" title="Sudah melewati jam tayang ({{ substr((string) $item->scheduled_start, 0, 5) }}–{{ substr((string) ($item->scheduled_end ?? ''), 0, 5) }} WIT) — tidak dapat diputar">🔒</button>
+                                                @elseif ($lockState === 'active')
+                                                    <button type="button" wire:click="playItemNow({{ $item->id }})" class="pc-icon-btn pc-icon-btn-play" title="Sedang di jam tayang sekarang — klik untuk memastikan ON AIR">▶</button>
+                                                @else
+                                                    <button type="button" disabled class="pc-icon-btn" style="background:#fef9c3;color:#a16207;border-color:#fde047;cursor:not-allowed;" title="Menunggu jam tayang pukul {{ substr((string) $item->scheduled_start, 0, 5) }} WIT (otomatis tayang sesuai jadwal)">🕒</button>
+                                                @endif
                                                 <button type="button"
                                                     @click="startInlineEdit({{ $item->id }}, @js($item->title), @js($item->item_type), @js($durHms))"
                                                     class="pc-icon-btn" title="Edit Judul / Durasi">✎</button>

@@ -579,20 +579,34 @@ class NusaTvPortalTest extends TestCase
 
         $this->actingAs($admin);
 
-        \Livewire\Livewire::test(\App\Filament\Resources\PlayoutPlaylistResource\Pages\ManagePlayoutPlaylists::class)
-            ->assertSee('Sisipkan Breaking / Live', false)
-            ->call('insertUploadedClipAfter', $item1->id, 'playout-media/breaking-ambon.mp4', 'breaking-ambon.mp4', 120, 'BREAKING — Laporan Langsung Ambon', 'breaking', true);
+        \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 16, 15, 2, 0, 'Asia/Jayapura'));
+        try {
+            \Livewire\Livewire::test(\App\Filament\Resources\PlayoutPlaylistResource\Pages\ManagePlayoutPlaylists::class)
+                ->assertSee('Sisipkan Breaking / Live', false)
+                ->call('insertUploadedClipAfter', $item1->id, 'playout-media/breaking-ambon.mp4', 'breaking-ambon.mp4', 120, 'BREAKING — Laporan Langsung Ambon', 'breaking', true);
 
-        $ordered = $playlist->items()->orderBy('sort_order')->get()->values();
-        $this->assertCount(3, $ordered);
-        $this->assertSame('Nona Ambon Tergila Gila', $ordered[0]->title);
-        $this->assertSame('BREAKING — Laporan Langsung Ambon', $ordered[1]->title);
-        $this->assertSame('breaking', $ordered[1]->item_type);
-        $this->assertSame('playing', $ordered[1]->status);
-        $this->assertSame('15:03:00', $ordered[1]->scheduled_start);
-        $this->assertSame('15:05:00', $ordered[1]->scheduled_end);
-        $this->assertSame('Nona Batu Merah', $ordered[2]->title);
-        $this->assertSame('15:05:00', $ordered[2]->scheduled_start);
-        $this->assertSame('15:09:00', $ordered[2]->scheduled_end);
+            $ordered = $playlist->items()->orderBy('sort_order')->get()->values();
+            $this->assertCount(3, $ordered);
+            $this->assertSame('Nona Ambon Tergila Gila', $ordered[0]->title);
+            $this->assertSame('BREAKING — Laporan Langsung Ambon', $ordered[1]->title);
+            $this->assertSame('breaking', $ordered[1]->item_type);
+            $this->assertSame('playing', $ordered[1]->status);
+            $this->assertSame('15:02:00', $ordered[1]->scheduled_start);
+            $this->assertSame('15:04:00', $ordered[1]->scheduled_end);
+            $this->assertSame('Nona Batu Merah', $ordered[2]->title);
+            $this->assertSame('15:04:00', $ordered[2]->scheduled_start);
+            $this->assertSame('15:08:00', $ordered[2]->scheduled_end);
+
+            // Verify expired item CANNOT be played manually once its scheduled time has passed
+            \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 16, 15, 6, 0, 'Asia/Jayapura'));
+            \Livewire\Livewire::test(\App\Filament\Resources\PlayoutPlaylistResource\Pages\ManagePlayoutPlaylists::class)
+                ->call('playItemNow', $item1->id);
+
+            $this->assertSame('completed', $item1->fresh()->status);
+            $this->assertSame('playing', $item2->fresh()->status);
+            $this->assertSame('AUTO', \App\Models\BroadcastSetting::getValue('playout_mode'));
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
     }
 }
