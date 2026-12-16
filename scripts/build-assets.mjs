@@ -77,6 +77,7 @@ window.nusaLivePlayer = function (config) {
         watchUrl: config.watchUrl || '',
         streamKey: config.streamKey || 'ch1-live-2026',
         hasNewsVideo: Boolean(config.hasNewsVideo),
+        encoderOnline: Boolean(config.encoderOnline),
         playoutStatus: initialStatus,
         currentPlayout: initialPlayout,
         nextPlayout: initialNext,
@@ -187,6 +188,7 @@ window.nusaLivePlayer = function (config) {
                 const data = await res.json();
 
                 this.playoutStatus = data.playout_status || 'PLAY';
+                this.encoderOnline = Boolean(data.encoder_online);
                 this.currentPlayout = data.current_playout_item || null;
                 this.nextPlayout = data.next_playout_item || null;
                 this.updateTimersText();
@@ -455,8 +457,6 @@ window.nusaLivePlayer = function (config) {
                 this.$nextTick(() => this.attachHlsVideo());
             } else if (this.currentPlayout && this.currentPlayout.has_video && this.playoutStatus !== 'PAUSED') {
                 this.switchToPlayout();
-            } else if (this.watchUrl && this.watchUrl.includes('youtube.com/@')) {
-                window.open(this.watchUrl, '_blank', 'noopener,noreferrer');
             } else {
                 this.manualOverride = true;
                 this.playerMode = 'watch_embed';

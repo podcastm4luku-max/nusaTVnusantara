@@ -27,9 +27,10 @@
                 <div class="lg:col-span-8"
                     x-data="nusaLivePlayer({
                         hlsUrl: @js($liveHlsUrl),
-                        watchUrl: @js($liveStreamUrl),
+                        watchUrl: @js($liveEmbedUrl ?? $liveStreamUrl),
                         streamKey: @js($liveStreamKey),
                         hasNewsVideo: {{ $latestNewsVideo ? 'true' : 'false' }},
+                        encoderOnline: {{ ! empty($encoderOnline) ? 'true' : 'false' }},
                         playoutStatus: @js($live['playout_status']),
                         currentPlayout: @js($live['current_playout_item'] ?? null),
                         nextPlayout: @js($live['next_playout_item'] ?? null)
@@ -202,17 +203,21 @@
                             </template>
                         </div>
 
-                        {{-- Player Bottom Source & Fallback Bar --}}
+                        {{-- Player Bottom Broadcast Status Bar (Clean, no external YouTube/FB link text) --}}
                         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-blue-300/20 bg-[#0d286d] px-4 py-3 text-xs">
                             <div class="flex flex-wrap items-center gap-2 text-blue-100">
-                                <span class="font-bold text-white">Sumber Siaran:</span>
-                                <a href="{{ $liveStreamUrl }}" target="_blank" rel="noopener noreferrer" class="font-mono text-amber-300 hover:underline">{{ $liveSourceLabel }}</a>
+                                <span class="inline-flex items-center gap-1.5 font-bold text-white">
+                                    <span class="h-2 w-2 rounded-full" :class="encoderOnline ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'"></span>
+                                    <span x-text="encoderOnline ? 'SIARAN LANGSUNG STUDIO ONLINE' : 'SIARAN DIGITAL 24 JAM WIT'">
+                                        {{ ! empty($encoderOnline) ? 'SIARAN LANGSUNG STUDIO ONLINE' : 'SIARAN DIGITAL 24 JAM WIT' }}
+                                    </span>
+                                </span>
                                 <span class="hidden text-blue-300/50 sm:inline">•</span>
                                 <span class="hidden text-sky-200 sm:inline">Auto Playout {{ $live['playout_mode'] }} ({{ $live['playout_status'] }})</span>
                             </div>
-                            <a href="{{ $liveStreamUrl }}" target="_blank" rel="noopener noreferrer"
+                            <a href="{{ route('live') }}"
                                 class="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 font-extrabold text-[#0c2563] hover:bg-amber-300 transition">
-                                Buka Langsung di YouTube ↗
+                                ▶ Buka Layar Penuh Live Streaming
                             </a>
                         </div>
                     </div>

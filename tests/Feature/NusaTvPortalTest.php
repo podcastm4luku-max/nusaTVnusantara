@@ -49,16 +49,25 @@ class NusaTvPortalTest extends TestCase
 
     public function test_homepage_and_live_page_embed_live_detikambon(): void
     {
+        \App\Models\BroadcastSetting::setValue('vps_last_heartbeat', \Carbon\Carbon::now('Asia/Jayapura')->toIso8601String(), 'playout');
+
         $this->get('/')
             ->assertOk()
-            ->assertSee('https://www.youtube.com/@detikambon-q8l/streams', false)
+            ->assertDontSee('Buka Langsung di YouTube', false)
+            ->assertDontSee('https://www.youtube.com/@detikambon', false)
+            ->assertSee('LIVE ON AIR', false)
             ->assertSee('DETIK NEWS', false)
             ->assertSee('DIALOG MALUKU', false);
 
         $this->get('/live')
             ->assertOk()
-            ->assertSee('https://www.youtube.com/@detikambon-q8l/streams', false)
-            ->assertSee('LIVE STREAMING DETIK AMBON', false);
+            ->assertDontSee('https://www.youtube.com/@detikambon', false)
+            ->assertDontSee('Buka Server Live Asli', false)
+            ->assertSee('LIVE STREAMING ON AIR', false);
+
+        $this->getJson('/api/broadcast/live-status')
+            ->assertOk()
+            ->assertJsonPath('encoder_online', true);
     }
 
     public function test_contact_redaksi_form_saves_message(): void

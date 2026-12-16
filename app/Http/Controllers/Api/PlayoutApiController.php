@@ -40,6 +40,16 @@ class PlayoutApiController extends Controller
         $breaking = BreakingNews::query()->active()->limit(10)->get(['id', 'label', 'content', 'link_url']);
         $playlist = $live['active_playlist'] ?? null;
 
+        $lastHeartbeat = BroadcastSetting::getValue('vps_last_heartbeat');
+        $encoderOnline = false;
+        if ($lastHeartbeat) {
+            try {
+                $encoderOnline = Carbon::parse($lastHeartbeat)->diffInSeconds(Carbon::now('Asia/Jayapura')) <= 120;
+            } catch (\Throwable) {
+                $encoderOnline = false;
+            }
+        }
+
         return response()->json([
             'station' => BroadcastSetting::getValue('station_name', 'NUSA TV Indonesia'),
             'subtitle' => BroadcastSetting::getValue('station_subtitle', 'Media Digital Detik Ambon'),
@@ -48,6 +58,7 @@ class PlayoutApiController extends Controller
             'server_epoch' => $live['now_wit']->timestamp,
             'server_time_wit' => $live['now_wit']->format('H:i:s'),
             'server_date_wit' => $live['now_wit']->translatedFormat('l, d F Y'),
+            'encoder_online' => $encoderOnline,
             'live_url' => $live['live_url'],
             'live_hls_url' => BroadcastSetting::getValue('live_hls_url', 'https://stream.detikambon.com/hls/live/ch1-live-2026.m3u8'),
             'live_stream_key' => BroadcastSetting::getValue('live_stream_key', 'ch1-live-2026'),

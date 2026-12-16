@@ -99,8 +99,19 @@ class TvPortalController extends Controller
         $redaksiContact = RedaksiContact::activeInfo();
         $footerSetting = FooterSetting::activeFooter();
 
+        $lastHeartbeat = BroadcastSetting::getValue('vps_last_heartbeat');
+        $encoderOnline = false;
+        if ($lastHeartbeat) {
+            try {
+                $encoderOnline = Carbon::parse($lastHeartbeat)->diffInSeconds(Carbon::now('Asia/Jayapura')) <= 120;
+            } catch (\Throwable) {
+                $encoderOnline = false;
+            }
+        }
+
         return [
             'live' => $live,
+            'encoderOnline' => $encoderOnline,
             'breakingNews' => $combinedBreaking,
             'footerPrograms' => $footerPrograms,
             'redaksiContact' => $redaksiContact,

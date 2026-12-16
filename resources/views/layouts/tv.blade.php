@@ -90,10 +90,10 @@
                     <a href="{{ route('live') }}"
                         class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#e11d48] to-[#dc2626] px-4 py-2.5 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-rose-600/40 hover:from-rose-500 hover:to-red-500 transition">
                         <span class="relative flex h-2 w-2">
-                            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-90"></span>
-                            <span class="relative inline-flex h-2 w-2 rounded-full bg-white"></span>
+                            <span class="absolute inline-flex h-full w-full animate-ping rounded-full {{ ! empty($encoderOnline) ? 'bg-emerald-300' : 'bg-white' }} opacity-90"></span>
+                            <span class="relative inline-flex h-2 w-2 rounded-full {{ ! empty($encoderOnline) ? 'bg-emerald-400' : 'bg-white' }}"></span>
                         </span>
-                        <span>LIVE STREAMING</span>
+                        <span>{{ ! empty($encoderOnline) ? 'LIVE ON AIR' : 'LIVE STREAMING' }}</span>
                     </a>
 
                     <button @click="mobileOpen = !mobileOpen" type="button"
@@ -195,7 +195,10 @@
         $fBrandTitle = $footerSetting?->brand_title ?? 'NUSA TV INDONESIA';
         $fBrandSubtitle = $footerSetting?->brand_subtitle ?? $stationSubtitle;
         $fDescription = $footerSetting?->description ?? 'Portal televisi digital profesional dari Maluku untuk Indonesia. Menggabungkan siaran langsung 24 jam WIT, berita aktual Detik News, dialog publik, talkshow inspiratif, dan dokumenter budaya kepulauan Maluku.';
-        $fSourceLabel = $footerSetting ? $footerSetting->source_label : $liveSourceLabel;
+        $rawSourceLabel = $footerSetting ? $footerSetting->source_label : $liveSourceLabel;
+        $fSourceLabel = ($rawSourceLabel && preg_match('/youtube\.com|youtu\.be|facebook\.com|fb\.watch|^https?:\/\//i', (string) $rawSourceLabel))
+            ? 'Siaran Digital 24 Jam — ' . $stationName
+            : $rawSourceLabel;
         $fProgramTitle = $footerSetting?->program_section_title ?? 'Program Unggulan';
         $fShowPrograms = $footerSetting ? $footerSetting->show_programs : true;
         $fNavTitle = $footerSetting?->nav_section_title ?? 'Navigasi';

@@ -1,44 +1,45 @@
 @extends('layouts.tv')
 
-@section('title', 'Live Streaming 24 Jam — ' . $stationName . ' (' . $liveSourceLabel . ')')
+@section('title', 'Live Streaming 24 Jam — ' . $stationName)
 
 @section('content')
     <section class="py-8 lg:py-10">
         <div class="mx-auto max-w-7xl px-4">
             <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <div class="inline-flex items-center gap-2 rounded-full bg-crimson-600/20 px-3 py-1 text-xs font-extrabold tracking-widest text-rose-400 uppercase border border-crimson-500/40">
-                        <span class="h-2 w-2 rounded-full bg-crimson-500 animate-ping"></span>
-                        LIVE STREAMING DETIK AMBON • TERHUBUNG
+                    <div class="inline-flex items-center gap-2 rounded-full {{ ! empty($encoderOnline) ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' : 'bg-crimson-600/20 text-rose-400 border-crimson-500/40' }} px-3 py-1 text-xs font-extrabold tracking-widest uppercase border">
+                        <span class="h-2 w-2 rounded-full {{ ! empty($encoderOnline) ? 'bg-emerald-400' : 'bg-crimson-500' }} animate-ping"></span>
+                        {{ ! empty($encoderOnline) ? 'LIVE STREAMING ON AIR • TERHUBUNG STUDIO' : 'LIVE STREAMING DETIK AMBON • TERHUBUNG' }}
                     </div>
                     <h1 class="mt-2 font-display text-2xl font-bold text-white sm:text-4xl">
                         Siaran Langsung {{ $stationName }}
                     </h1>
-                    <p class="mt-1 text-sm text-slate-400">
-                        {{ $stationSubtitle }} • Sumber siaran terhubung langsung ke <strong class="font-mono text-emerald-300">{{ $liveStreamUrl }}</strong>
+                    <p class="mt-1 text-sm text-slate-300">
+                        {{ $stationSubtitle }} • Siaran Televisi Digital 24 Jam Waktu Indonesia Timur (WIT)
                     </p>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2.5">
-                    <a href="{{ $liveStreamUrl }}" target="_blank" rel="noopener noreferrer"
-                        class="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 transition">
-                        Buka Server Live Asli ↗
-                    </a>
                     <a href="{{ route('schedule') }}"
-                        class="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10 transition">
+                        class="rounded-xl border border-amber-400/40 bg-amber-400/15 px-4 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-400/25 transition">
                         Jadwal 24 Jam WIT
+                    </a>
+                    <a href="{{ route('home') }}"
+                        class="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10 transition">
+                        Kembali ke Beranda
                     </a>
                 </div>
             </div>
 
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                {{-- Theater Live Video Player (Connected to Auto Playout + Channel 1 HLS + Watch Viewer) --}}
+                {{-- Theater Live Video Player (Connected to Output Live Studio & Scheduled Playout) --}}
                 <div class="lg:col-span-8"
                     x-data="nusaLivePlayer({
                         hlsUrl: @js($liveHlsUrl),
-                        watchUrl: @js($liveStreamUrl),
+                        watchUrl: @js($liveEmbedUrl ?? $liveStreamUrl),
                         streamKey: @js($liveStreamKey),
                         hasNewsVideo: {{ ! empty($latestNewsVideo) ? 'true' : 'false' }},
+                        encoderOnline: {{ ! empty($encoderOnline) ? 'true' : 'false' }},
                         playoutStatus: @js($live['playout_status']),
                         currentPlayout: @js($live['current_playout_item'] ?? null),
                         nextPlayout: @js($live['next_playout_item'] ?? null)
@@ -48,7 +49,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-broadcast-900 px-4 py-3 text-xs">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <span class="shrink-0 rounded bg-crimson-600 px-2 py-0.5 text-[10px] font-black text-white uppercase"
-                                    x-text="playerMode === 'playout_video' ? 'PLAYOUT ON AIR' : (streamOnline ? 'LIVE ON AIR' : 'CHANNEL 1')">ON AIR</span>
+                                    x-text="encoderOnline ? 'LIVE ON AIR' : (playerMode === 'playout_video' ? 'PLAYOUT ON AIR' : (streamOnline ? 'LIVE ON AIR' : 'CHANNEL 1'))">ON AIR</span>
                                 <span class="truncate font-bold text-white"
                                     x-text="playerMode === 'playout_video' && currentPlayout ? currentPlayout.title : @js($live['emergency_live'] ? 'SIARAN LANGSUNG STUDIO AMBON' : ($live['on_air']?->program_name ?? 'Siaran 24 Jam NUSA TV'))">
                                     {{ $live['emergency_live'] ? 'SIARAN LANGSUNG STUDIO AMBON' : ($live['on_air']?->program_name ?? 'Siaran 24 Jam NUSA TV') }}
@@ -67,7 +68,7 @@
                                 </template>
                                 <button @click="togglePlayerSource()" type="button"
                                     class="rounded-md border border-blue-300/30 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20">
-                                    <span x-text="playerMode === 'watch_embed' ? 'Mode Playout' : 'Player Live'"></span>
+                                    <span x-text="playerMode === 'watch_embed' ? 'Mode Playout' : 'Siaran Studio'"></span>
                                 </button>
                             </div>
                         </div>
@@ -212,11 +213,8 @@
                             </div>
 
                             <div class="mt-4 rounded-xl border border-sky-400/20 bg-sky-500/10 p-3.5 text-xs text-sky-200">
-                                <strong>Catatan Pemutar:</strong> Video playlist playout otomatis diputar sesuai <strong>Jam Tayang WIT</strong>. Apabila suara masih bisu karena kebijakan autoplay browser, klik tombol <strong>🔊 Aktifkan Suara</strong> pada video atau buka langsung di
-                                <a href="{{ $liveStreamUrl }}" target="_blank" rel="noopener noreferrer" class="font-bold underline hover:text-white">{{ $liveStreamUrl }}</a>.
+                                <strong>Siaran Langsung {{ $stationName }}:</strong> Tayangan berjalan otomatis 24 jam penuh sesuai <strong>Jam Tayang WIT</strong> dan tersinkron langsung dengan ruang siaran studio. Apabila audio masih bisu, klik tombol <strong>🔊 Aktifkan Suara</strong> pada pemutar di atas.
                             </div>
-
-                            <x-share-bar :title="'LIVE: ' . $stationName . ' — ' . ($live['on_air']?->program_name ?? 'Siaran Langsung')" :youtube-url="$liveStreamUrl" />
                         </div>
                     </div>
                 </div>
