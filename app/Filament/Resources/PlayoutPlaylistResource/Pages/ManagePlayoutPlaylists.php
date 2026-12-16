@@ -63,6 +63,12 @@ class ManagePlayoutPlaylists extends Page
 
     public bool $youtubePushEnabled = true;
 
+    public string $facebookRtmpUrl = 'rtmps://live-api-s.facebook.com:443/rtmp/';
+
+    public string $facebookStreamKey = '';
+
+    public bool $facebookPushEnabled = false;
+
     public function mount(): void
     {
         PlayoutItem::ensureVideoColumnsExist();
@@ -70,6 +76,10 @@ class ManagePlayoutPlaylists extends Page
         $this->youtubeRtmpUrl = (string) BroadcastSetting::getValue('youtube_rtmp_url', 'rtmp://a.rtmp.youtube.com/live2');
         $this->youtubeStreamKey = (string) BroadcastSetting::getValue('youtube_stream_key', '');
         $this->youtubePushEnabled = BroadcastSetting::getValue('youtube_push_enabled', '1') === '1';
+
+        $this->facebookRtmpUrl = (string) BroadcastSetting::getValue('facebook_rtmp_url', 'rtmps://live-api-s.facebook.com:443/rtmp/');
+        $this->facebookStreamKey = (string) BroadcastSetting::getValue('facebook_stream_key', '');
+        $this->facebookPushEnabled = BroadcastSetting::getValue('facebook_push_enabled', '0') === '1';
 
         $active = app(BroadcastScheduleService::class)->getActivePlayoutPlaylist()
             ?? PlayoutPlaylist::query()->orderByDesc('broadcast_date')->orderByDesc('id')->first();
@@ -161,16 +171,38 @@ class ManagePlayoutPlaylists extends Page
 
     public function saveYoutubeEncoderSettings(): void
     {
-        $rtmp = rtrim(trim($this->youtubeRtmpUrl), '/') ?: 'rtmp://a.rtmp.youtube.com/live2';
-        $key = trim($this->youtubeStreamKey);
+        $ytRtmp = rtrim(trim($this->youtubeRtmpUrl), '/') ?: 'rtmp://a.rtmp.youtube.com/live2';
+        $ytKey = trim($this->youtubeStreamKey);
 
-        BroadcastSetting::setValue('youtube_rtmp_url', $rtmp, 'streaming');
-        BroadcastSetting::setValue('youtube_stream_key', $key, 'streaming');
+        $fbRtmp = rtrim(trim($this->facebookRtmpUrl), '/') ?: 'rtmps://live-api-s.facebook.com:443/rtmp';
+        $fbKey = trim($this->facebookStreamKey);
+
+        // Auto-enable Facebook push if user just pasted a Facebook Stream Key
+        if ($fbKey !== '' && ! $this->facebookPushEnabled && BroadcastSetting::getValue('facebook_stream_key', '') === '') {
+            $this->facebookPushEnabled = true;
+        }
+
+        BroadcastSetting::setValue('youtube_rtmp_url', $ytRtmp, 'streaming');
+        BroadcastSetting::setValue('youtube_stream_key', $ytKey, 'streaming');
         BroadcastSetting::setValue('youtube_push_enabled', $this->youtubePushEnabled ? '1' : '0', 'streaming');
 
+        BroadcastSetting::setValue('facebook_rtmp_url', $fbRtmp, 'streaming');
+        BroadcastSetting::setValue('facebook_stream_key', $fbKey, 'streaming');
+        BroadcastSetting::setValue('facebook_push_enabled', $this->facebookPushEnabled ? '1' : '0', 'streaming');
+
+        $activeTargets = [];
+        if ($this->youtubePushEnabled && $ytKey !== '') {
+            $activeTargets[] = 'YouTube Live';
+        }
+        if ($this->facebookPushEnabled && $fbKey !== '') {
+            $activeTargets[] = 'Facebook Live';
+        }
+
         Notification::make()
-            ->title('Pengaturan YouTube Live RTMP disimpan!')
-            ->body($key !== '' ? 'Jalankan start-youtube-playout.bat di PC Windows / VPS untuk mulai mengirim siaran ke YouTube Studio.' : 'Masukkan Stream Key YouTube Anda untuk mulai Live.')
+            ->title('Pengaturan Output Live (YouTube & Facebook) disimpan!')
+            ->body($activeTargets !== []
+                ? 'Target aktif: ' . implode(' + ', $activeTargets) . '. Encoder akan otomatis menyambung dalam beberapa detik.'
+                : 'Masukkan Stream Key YouTube dan/atau Facebook lalu centang Aktifkan.')
             ->success()
             ->send();
     }

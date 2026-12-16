@@ -118,6 +118,11 @@ class PlayoutApiController extends Controller
                 'stream_key' => BroadcastSetting::getValue('youtube_stream_key', ''),
                 'channel_id' => BroadcastSetting::getValue('youtube_channel_id', \App\Models\PlayoutItem::DEFAULT_YOUTUBE_CHANNEL_ID),
             ],
+            'facebook' => [
+                'enabled' => BroadcastSetting::getValue('facebook_push_enabled', '0') === '1',
+                'rtmp_url' => BroadcastSetting::getValue('facebook_rtmp_url', 'rtmps://live-api-s.facebook.com:443/rtmp'),
+                'stream_key' => BroadcastSetting::getValue('facebook_stream_key', ''),
+            ],
             'site_url' => rtrim((string) url('/'), '/'),
             'current_playout_item' => $live['current_playout_item'] ?? null,
             'next_playout_item' => $live['next_playout_item'] ?? null,

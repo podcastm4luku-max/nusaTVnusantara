@@ -512,11 +512,18 @@ class NusaTvPortalTest extends TestCase
         $this->assertSame('youtube', $item->playable_video_type);
         $this->assertTrue($item->has_video);
 
-        // 6. Playout API /status exposes YouTube RTMP encoder config
+        // 6. Playout API /status exposes YouTube & Facebook RTMP/RTMPS encoder config
+        \App\Models\BroadcastSetting::setValue('facebook_rtmp_url', 'rtmps://live-api-s.facebook.com:443/rtmp', 'streaming');
+        \App\Models\BroadcastSetting::setValue('facebook_stream_key', 'FB-123456-0-testkey', 'streaming');
+        \App\Models\BroadcastSetting::setValue('facebook_push_enabled', '1', 'streaming');
+
         $headers = ['X-Playout-Token' => env('PLAYOUT_API_TOKEN', 'nusatv-ambon-playout-2026')];
         $this->getJson('/api/playout/status', $headers)
             ->assertOk()
             ->assertJsonPath('youtube.rtmp_url', 'rtmp://a.rtmp.youtube.com/live2')
-            ->assertJsonPath('youtube.stream_key', 'rbvv-cqxr-v02v-sc5f-azwr');
+            ->assertJsonPath('youtube.stream_key', 'rbvv-cqxr-v02v-sc5f-azwr')
+            ->assertJsonPath('facebook.enabled', true)
+            ->assertJsonPath('facebook.rtmp_url', 'rtmps://live-api-s.facebook.com:443/rtmp')
+            ->assertJsonPath('facebook.stream_key', 'FB-123456-0-testkey');
     }
 }

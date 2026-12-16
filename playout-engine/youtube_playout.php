@@ -2,14 +2,14 @@
 
 /**
  * NUSA TV Indonesia – Media Digital Detik Ambon
- * 24/7 YouTube Live RTMP Auto Playout Encoder (PHP + FFmpeg)
+ * 24/7 Multi-Stream Auto Playout Encoder: YouTube Live (RTMP) + Facebook Live (RTMPS)
  *
  * Cara kerja:
  * 1. Menghubungi Dashboard Hosting (https://nusatv.detikambon.com/api/playout/status).
- * 2. Mengambil URL RTMP & Stream Key YouTube serta klip video/MP3 yang sedang ON AIR sesuai Jam WIT.
+ * 2. Membaca Stream Key YouTube dan/atau Facebook Live serta klip video/MP3 yang sedang ON AIR sesuai Jam WIT.
  * 3. Mengunduh & menyimpan cache lokal MP4/MP3 dari website, lalu mendorong stream H.264 720p + AAC 44.1kHz
- *    langsung ke rtmp://a.rtmp.youtube.com/live2/<STREAM_KEY> agar YouTube Studio berubah ke LIVE.
- * 4. Mengirim heartbeat ke Admin Control Room & Playout Client dan mematuhi tombol Play/Pause/Next secara real-time.
+ *    ke YouTube Live, Facebook Live, atau KEDUANYA BERSAMAAN (Simulcast via FFmpeg tee muxer).
+ * 4. Mengirim heartbeat ke Admin Control Room & Playout Client dan mematuhi perubahan jadwal/stream key secara real-time.
  */
 
 declare(strict_types=1);
@@ -18,8 +18,10 @@ date_default_timezone_set('Asia/Jayapura');
 
 $apiBase = rtrim((string) (getenv('PLAYOUT_API_URL') ?: 'https://nusatv.detikambon.com/api/playout'), '/');
 $apiToken = (string) (getenv('PLAYOUT_API_TOKEN') ?: 'nusatv-ambon-playout-2026');
-$envRtmp = trim((string) (getenv('YOUTUBE_RTMP_URL') ?: ''));
-$envKey = trim((string) (getenv('YOUTUBE_STREAM_KEY') ?: ''));
+$envYtRtmp = trim((string) (getenv('YOUTUBE_RTMP_URL') ?: ''));
+$envYtKey = trim((string) (getenv('YOUTUBE_STREAM_KEY') ?: ''));
+$envFbRtmp = trim((string) (getenv('FACEBOOK_RTMP_URL') ?: ''));
+$envFbKey = trim((string) (getenv('FACEBOOK_STREAM_KEY') ?: ''));
 $ffmpegBin = findFfmpegBinary();
 
 $rootDir = dirname(__DIR__);
@@ -34,7 +36,7 @@ if (! is_file($studioImage)) {
 }
 
 logMsg('====================================================================');
-logMsg('NUSA TV INDONESIA — YOUTUBE LIVE RTMP AUTO PLAYOUT ENCODER');
+logMsg('NUSA TV INDONESIA — MULTI-STREAM LIVE ENCODER (YOUTUBE + FACEBOOK)');
 logMsg("API Dashboard : {$apiBase}");
 logMsg("FFmpeg Binary : {$ffmpegBin}");
 logMsg('Tekan Ctrl+C untuk menghentikan siaran.');
@@ -55,20 +57,10 @@ while (true) {
 
     $playoutStatus = strtoupper((string) ($status['playout_status'] ?? 'PLAY'));
     $emergencyLive = ! empty($status['emergency_live']);
-    $ytCfg = is_array($status['youtube'] ?? null) ? $status['youtube'] : [];
+    $targets = resolveStreamTargets($status, $envYtRtmp, $envYtKey, $envFbRtmp, $envFbKey);
 
-    $ytEnabled = array_key_exists('enabled', $ytCfg) ? (bool) $ytCfg['enabled'] : true;
-    $rtmpBase = rtrim($envRtmp !== '' ? $envRtmp : (string) ($ytCfg['rtmp_url'] ?? 'rtmp://a.rtmp.youtube.com/live2'), '/');
-    $streamKey = $envKey !== '' ? $envKey : trim((string) ($ytCfg['stream_key'] ?? ''));
-
-    if ($streamKey === '') {
-        logMsg('Stream Key YouTube masih kosong. Isi di Admin -> Playlist & Playout Client -> Tab "Output YouTube Live", lalu klik Simpan. Cek ulang 10 dtk...');
-        sleep(10);
-        continue;
-    }
-
-    if (! $ytEnabled) {
-        logMsg('Push YouTube Live sedang dinonaktifkan di Admin. Menunggu 10 dtk...');
+    if (empty($targets['urls'])) {
+        logMsg('Belum ada Stream Key aktif (YouTube / Facebook). Isi di Admin -> Playlist & Playout Client -> Tab "Output Live YouTube & Facebook", lalu klik Simpan. Cek ulang 10 dtk...');
         sleep(10);
         continue;
     }
@@ -76,14 +68,16 @@ while (true) {
     if ($playoutStatus !== 'PLAY' || $emergencyLive) {
         logMsg("Status Playout: {$playoutStatus}" . ($emergencyLive ? ' (EMERGENCY LIVE)' : '') . '. Standby 8 dtk...');
         apiPost($apiBase . '/heartbeat', $apiToken, [
-            'program_name' => 'YouTube RTMP Encoder',
+            'program_name' => 'Multi-Stream Encoder',
             'metrics_summary' => "Encoder standby ({$playoutStatus})",
         ]);
         sleep(8);
         continue;
     }
 
-    $rtmpTarget = $rtmpBase . '/' . $streamKey;
+    $targetUrls = $targets['urls'];
+    $targetLabel = implode(' + ', $targets['labels']);
+    $targetHash = $targets['hash'];
     $siteUrl = rtrim((string) ($status['site_url'] ?? preg_replace('#/api/playout$#', '', $apiBase)), '/');
     $currentItem = is_array($status['current_playout_item'] ?? null) ? $status['current_playout_item'] : null;
 
@@ -100,37 +94,37 @@ while (true) {
         $remaining = max(15, (int) ($currentItem['remaining_seconds'] ?? 300));
 
         if ($vType === 'youtube' || $vType === 'iframe') {
-            logMsg("Slot [{$title}] bertipe embed ({$vType}), tidak perlu di-push balik ke YouTube. Menayangkan standby 20 dtk...");
-            streamStandbySlide($ffmpegBin, $studioImage, $rtmpTarget, 20, $apiBase, $apiToken, $title);
+            logMsg("Slot [{$title}] bertipe embed ({$vType}). Menayangkan standby ke {$targetLabel} (20 dtk)...");
+            streamStandbySlide($ffmpegBin, $studioImage, $targetUrls, 20, $apiBase, $apiToken, $title, $targetLabel, $targetHash, $envYtRtmp, $envYtKey, $envFbRtmp, $envFbKey);
             continue;
         }
 
         $localMedia = ($vType === 'hls') ? $vUrl : downloadMediaToCache($vUrl, $cacheDir);
         if (! $localMedia) {
             logMsg("Gagal mengunduh media untuk [{$title}] ({$vUrl}). Menayangkan standby 15 dtk...");
-            streamStandbySlide($ffmpegBin, $studioImage, $rtmpTarget, 15, $apiBase, $apiToken, $title);
+            streamStandbySlide($ffmpegBin, $studioImage, $targetUrls, 15, $apiBase, $apiToken, $title, $targetLabel, $targetHash, $envYtRtmp, $envYtKey, $envFbRtmp, $envFbKey);
             continue;
         }
 
         apiPost($apiBase . '/heartbeat', $apiToken, [
             'current_item_id' => $itemId,
             'program_name' => $title,
-            'metrics_summary' => "LIVE ke YouTube RTMP: {$title} ({$vType})",
+            'metrics_summary' => "LIVE ke {$targetLabel}: {$title} ({$vType})",
         ]);
 
-        logMsg("▶ PUSH YOUTUBE LIVE: [{$title}] ({$vType}) | seek={$elapsed}s | sisa={$remaining}s");
+        logMsg("▶ PUSH {$targetLabel}: [{$title}] ({$vType}) | seek={$elapsed}s | sisa={$remaining}s");
 
         if ($vType === 'audio') {
-            $cmd = buildAudioToYoutubeCommand($ffmpegBin, $studioImage, $localMedia, $rtmpTarget, $elapsed, $remaining);
+            $cmd = buildAudioCommand($ffmpegBin, $studioImage, $localMedia, $targetUrls, $elapsed, $remaining);
         } else {
             $hasAudio = probeHasAudioStream($ffmpegBin, $localMedia);
-            $cmd = buildVideoToYoutubeCommand($ffmpegBin, $localMedia, $rtmpTarget, $elapsed, $remaining, $hasAudio);
+            $cmd = buildVideoCommand($ffmpegBin, $localMedia, $targetUrls, $elapsed, $remaining, $hasAudio);
         }
 
-        runFfmpegWatched($cmd, $apiBase, $apiToken, $itemId, $title);
+        runFfmpegWatched($cmd, $apiBase, $apiToken, $itemId, $title, $targetLabel, $targetHash, $envYtRtmp, $envYtKey, $envFbRtmp, $envFbKey);
     } else {
-        logMsg('Belum ada klip terjadwal saat ini. Mengirim layar standby NUSA TV ke YouTube Live (25 dtk)...');
-        streamStandbySlide($ffmpegBin, $studioImage, $rtmpTarget, 25, $apiBase, $apiToken, 'Standby NUSA TV Indonesia');
+        logMsg("Belum ada klip terjadwal saat ini. Mengirim layar standby NUSA TV ke {$targetLabel} (25 dtk)...");
+        streamStandbySlide($ffmpegBin, $studioImage, $targetUrls, 25, $apiBase, $apiToken, 'Standby NUSA TV Indonesia', $targetLabel, $targetHash, $envYtRtmp, $envYtKey, $envFbRtmp, $envFbKey);
     }
 
     usleep(500000);
@@ -140,6 +134,52 @@ function logMsg(string $msg): void
 {
     $now = date('Y-m-d H:i:s');
     echo "[{$now} WIT] {$msg}" . PHP_EOL;
+}
+
+function resolveStreamTargets(array $status, string $envYtRtmp, string $envYtKey, string $envFbRtmp, string $envFbKey): array
+{
+    $urls = [];
+    $labels = [];
+
+    $ytCfg = is_array($status['youtube'] ?? null) ? $status['youtube'] : [];
+    $ytEnabled = array_key_exists('enabled', $ytCfg) ? (bool) $ytCfg['enabled'] : true;
+    $ytRtmp = rtrim($envYtRtmp !== '' ? $envYtRtmp : (string) ($ytCfg['rtmp_url'] ?? 'rtmp://a.rtmp.youtube.com/live2'), '/');
+    $ytKey = $envYtKey !== '' ? $envYtKey : trim((string) ($ytCfg['stream_key'] ?? ''));
+
+    if ($ytEnabled && $ytKey !== '') {
+        $urls[] = $ytRtmp . '/' . $ytKey;
+        $labels[] = 'YouTube Live';
+    }
+
+    $fbCfg = is_array($status['facebook'] ?? null) ? $status['facebook'] : [];
+    $fbEnabled = array_key_exists('enabled', $fbCfg) ? (bool) $fbCfg['enabled'] : ($envFbKey !== '');
+    $fbRtmp = rtrim($envFbRtmp !== '' ? $envFbRtmp : (string) ($fbCfg['rtmp_url'] ?? 'rtmps://live-api-s.facebook.com:443/rtmp'), '/');
+    $fbKey = $envFbKey !== '' ? $envFbKey : trim((string) ($fbCfg['stream_key'] ?? ''));
+
+    if ($fbEnabled && $fbKey !== '') {
+        $urls[] = $fbRtmp . '/' . $fbKey;
+        $labels[] = 'Facebook Live';
+    }
+
+    return [
+        'urls' => $urls,
+        'labels' => $labels,
+        'hash' => md5(implode('|', $urls)),
+    ];
+}
+
+function buildOutputArgs(array $targetUrls): string
+{
+    if (count($targetUrls) === 1) {
+        return '-flvflags no_duration_filesize -f flv ' . escapeshellarg($targetUrls[0]);
+    }
+
+    $teeOutputs = [];
+    foreach ($targetUrls as $url) {
+        $teeOutputs[] = '[f=flv:flvflags=no_duration_filesize:onfail=ignore]' . $url;
+    }
+
+    return '-flags +global_header -f tee ' . escapeshellarg(implode('|', $teeOutputs));
 }
 
 function findFfmpegBinary(): string
@@ -178,7 +218,7 @@ function apiGet(string $url, string $token): ?array
             'method' => 'GET',
             'timeout' => 10,
             'ignore_errors' => true,
-            'header' => "X-Playout-Token: {$token}\r\nAccept: application/json\r\nUser-Agent: NusaTV-Playout-Encoder/1.0\r\n",
+            'header' => "X-Playout-Token: {$token}\r\nAccept: application/json\r\nUser-Agent: NusaTV-Playout-Encoder/2.0\r\n",
         ],
         'ssl' => [
             'verify_peer' => false,
@@ -204,7 +244,7 @@ function apiPost(string $url, string $token, array $payload): ?array
             'method' => 'POST',
             'timeout' => 8,
             'ignore_errors' => true,
-            'header' => "X-Playout-Token: {$token}\r\nAccept: application/json\r\nContent-Type: application/json\r\nUser-Agent: NusaTV-Playout-Encoder/1.0\r\n",
+            'header' => "X-Playout-Token: {$token}\r\nAccept: application/json\r\nContent-Type: application/json\r\nUser-Agent: NusaTV-Playout-Encoder/2.0\r\n",
             'content' => $body ?: '{}',
         ],
         'ssl' => [
@@ -243,7 +283,7 @@ function downloadMediaToCache(string $url, string $cacheDir): ?string
     $ctx = stream_context_create([
         'http' => [
             'timeout' => 120,
-            'header' => "User-Agent: NusaTV-Playout-Encoder/1.0\r\n",
+            'header' => "User-Agent: NusaTV-Playout-Encoder/2.0\r\n",
         ],
         'ssl' => [
             'verify_peer' => false,
@@ -291,11 +331,11 @@ function probeHasAudioStream(string $ffmpegBin, string $filePath): bool
     return str_contains($out, 'audio');
 }
 
-function buildAudioToYoutubeCommand(string $ffmpegBin, string $bgImage, string $audioFile, string $rtmpTarget, int $seekSec, int $durationCap): string
+function buildAudioCommand(string $ffmpegBin, string $bgImage, string $audioFile, array $targetUrls, int $seekSec, int $durationCap): string
 {
     $bin = escapeshellarg($ffmpegBin);
     $audio = escapeshellarg($audioFile);
-    $target = escapeshellarg($rtmpTarget);
+    $outputArgs = buildOutputArgs($targetUrls);
 
     $videoInput = ($bgImage !== '' && is_file($bgImage))
         ? '-re -loop 1 -framerate 30 -i ' . escapeshellarg($bgImage)
@@ -307,39 +347,53 @@ function buildAudioToYoutubeCommand(string $ffmpegBin, string $bgImage, string $
         . '-map 0:v:0 -map 1:a:0 -shortest -t ' . max(10, $durationCap) . ' '
         . '-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p" '
         . '-c:v libx264 -preset veryfast -tune stillimage -pix_fmt yuv420p -b:v 1500k -maxrate 1500k -bufsize 3000k -g 60 -keyint_min 60 -sc_threshold 0 -r 30 '
-        . '-c:a aac -b:a 128k -ar 44100 -ac 2 -flvflags no_duration_filesize -f flv ' . $target;
+        . '-c:a aac -b:a 128k -ar 44100 -ac 2 ' . $outputArgs;
 }
 
-function buildVideoToYoutubeCommand(string $ffmpegBin, string $videoFile, string $rtmpTarget, int $seekSec, int $durationCap, bool $hasAudio): string
+function buildVideoCommand(string $ffmpegBin, string $videoFile, array $targetUrls, int $seekSec, int $durationCap, bool $hasAudio): string
 {
     $bin = escapeshellarg($ffmpegBin);
     $video = escapeshellarg($videoFile);
-    $target = escapeshellarg($rtmpTarget);
+    $outputArgs = buildOutputArgs($targetUrls);
     $seekFlag = $seekSec > 1 ? "-ss {$seekSec} " : '';
 
     if ($hasAudio) {
         return "{$bin} -hide_banner -loglevel warning {$seekFlag}-re -i {$video} -t " . max(10, $durationCap) . ' '
+            . '-map 0:v:0 -map 0:a:0 '
             . '-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" '
             . '-c:v libx264 -preset veryfast -pix_fmt yuv420p -b:v 2500k -maxrate 2500k -bufsize 5000k -g 60 -keyint_min 60 -sc_threshold 0 '
-            . '-c:a aac -b:a 128k -ar 44100 -ac 2 -flvflags no_duration_filesize -f flv ' . $target;
+            . '-c:a aac -b:a 128k -ar 44100 -ac 2 ' . $outputArgs;
     }
 
     return "{$bin} -hide_banner -loglevel warning {$seekFlag}-re -i {$video} -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 "
         . '-map 0:v:0 -map 1:a:0 -shortest -t ' . max(10, $durationCap) . ' '
         . '-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" '
         . '-c:v libx264 -preset veryfast -pix_fmt yuv420p -b:v 2500k -maxrate 2500k -bufsize 5000k -g 60 -keyint_min 60 -sc_threshold 0 '
-        . '-c:a aac -b:a 128k -ar 44100 -ac 2 -flvflags no_duration_filesize -f flv ' . $target;
+        . '-c:a aac -b:a 128k -ar 44100 -ac 2 ' . $outputArgs;
 }
 
-function streamStandbySlide(string $ffmpegBin, string $bgImage, string $rtmpTarget, int $seconds, string $apiBase, string $apiToken, string $title): void
-{
+function streamStandbySlide(
+    string $ffmpegBin,
+    string $bgImage,
+    array $targetUrls,
+    int $seconds,
+    string $apiBase,
+    string $apiToken,
+    string $title,
+    string $targetLabel,
+    string $targetHash,
+    string $envYtRtmp,
+    string $envYtKey,
+    string $envFbRtmp,
+    string $envFbKey
+): void {
     apiPost($apiBase . '/heartbeat', $apiToken, [
         'program_name' => $title,
-        'metrics_summary' => "YouTube Live RTMP Standby ({$title})",
+        'metrics_summary' => "Standby {$targetLabel} ({$title})",
     ]);
 
     $bin = escapeshellarg($ffmpegBin);
-    $target = escapeshellarg($rtmpTarget);
+    $outputArgs = buildOutputArgs($targetUrls);
     $videoInput = ($bgImage !== '' && is_file($bgImage))
         ? '-re -loop 1 -framerate 30 -i ' . escapeshellarg($bgImage)
         : '-re -f lavfi -i color=c=#0b2156:s=1280x720:r=30';
@@ -348,13 +402,24 @@ function streamStandbySlide(string $ffmpegBin, string $bgImage, string $rtmpTarg
         . "-map 0:v:0 -map 1:a:0 -t {$seconds} "
         . '-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p" '
         . '-c:v libx264 -preset veryfast -tune stillimage -pix_fmt yuv420p -b:v 1500k -maxrate 1500k -bufsize 3000k -g 60 -keyint_min 60 -sc_threshold 0 -r 30 '
-        . '-c:a aac -b:a 128k -ar 44100 -ac 2 -flvflags no_duration_filesize -f flv ' . $target;
+        . '-c:a aac -b:a 128k -ar 44100 -ac 2 ' . $outputArgs;
 
-    runFfmpegWatched($cmd, $apiBase, $apiToken, 0, $title);
+    runFfmpegWatched($cmd, $apiBase, $apiToken, 0, $title, $targetLabel, $targetHash, $envYtRtmp, $envYtKey, $envFbRtmp, $envFbKey);
 }
 
-function runFfmpegWatched(string $cmd, string $apiBase, string $apiToken, int $expectedItemId, string $title): void
-{
+function runFfmpegWatched(
+    string $cmd,
+    string $apiBase,
+    string $apiToken,
+    int $expectedItemId,
+    string $title,
+    string $targetLabel,
+    string $expectedTargetHash,
+    string $envYtRtmp,
+    string $envYtKey,
+    string $envFbRtmp,
+    string $envFbKey
+): void {
     $descriptors = [
         0 => ['pipe', 'r'],
         1 => STDOUT,
@@ -390,9 +455,16 @@ function runFfmpegWatched(string $cmd, string $apiBase, string $apiToken, int $e
             if (is_array($remote) && ! empty($remote['ok'])) {
                 $remoteStatus = strtoupper((string) ($remote['playout_status'] ?? 'PLAY'));
                 $remoteItemId = (int) ($remote['current_playout_item']['id'] ?? 0);
+                $remoteTargets = resolveStreamTargets($remote, $envYtRtmp, $envYtKey, $envFbRtmp, $envFbKey);
 
                 if ($remoteStatus !== 'PLAY' || ! empty($remote['emergency_live'])) {
                     logMsg("Perintah Admin diterima ({$remoteStatus}). Menghentikan klip saat ini...");
+                    terminateProcess($proc, (int) $st['pid']);
+                    break;
+                }
+
+                if ($remoteTargets['hash'] !== $expectedTargetHash) {
+                    logMsg('Perubahan target Live (YouTube/Facebook) terdeteksi! Menyambungkan ulang encoder...');
                     terminateProcess($proc, (int) $st['pid']);
                     break;
                 }
@@ -410,7 +482,7 @@ function runFfmpegWatched(string $cmd, string $apiBase, string $apiToken, int $e
             apiPost($apiBase . '/heartbeat', $apiToken, [
                 'current_item_id' => $expectedItemId > 0 ? $expectedItemId : null,
                 'program_name' => $title,
-                'metrics_summary' => "LIVE ke YouTube RTMP: {$title}",
+                'metrics_summary' => "LIVE ke {$targetLabel}: {$title}",
             ]);
         }
 

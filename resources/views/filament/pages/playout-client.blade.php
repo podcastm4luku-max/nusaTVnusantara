@@ -936,7 +936,7 @@
                         <button type="button" @click="activeTab = 'youtube'"
                             class="pc-dock-tab" :class="activeTab === 'youtube' ? 'pc-dock-tab-active' : ''"
                             style="{{ $encoderOnline ? 'border-color:#16a34a;color:#15803d;' : 'border-color:#dc2626;color:#b91c1c;' }}">
-                            🔴 Output YouTube Live ({{ $encoderOnline ? 'ONLINE' : 'RTMP' }})
+                            🔴 Output Live YouTube &amp; Facebook ({{ $encoderOnline ? 'ONLINE' : 'RTMP' }})
                         </button>
                     </div>
                 </div>
@@ -1108,40 +1108,68 @@
                     </div>
                 </div>
 
-                {{-- TAB 4: Output YouTube Live RTMP Encoder --}}
+                {{-- TAB 4: Output Multi-Stream YouTube Live & Facebook Live (RTMP / RTMPS) --}}
                 <div x-show="activeTab === 'youtube'" x-cloak style="padding: 16px;">
-                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;padding:10px 14px;border-radius:8px;background:{{ $encoderOnline ? '#dcfce7' : '#fef2f2' }};border:1px solid {{ $encoderOnline ? '#4ade80' : '#fca5a5' }};">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;padding:10px 14px;border-radius:8px;background:{{ $encoderOnline ? '#dcfce7' : '#fef2f2' }};border:1px solid {{ $encoderOnline ? '#4ade80' : '#fca5a5' }};">
                         <div style="font-size:12px;font-weight:800;color:{{ $encoderOnline ? '#166534' : '#991b1b' }};">
-                            {{ $encoderOnline ? '🟢 ENCODER YOUTUBE LIVE ONLINE — Sedang mengirim siaran ke YouTube Studio' : '🔴 ENCODER BELUM BERJALAN — YouTube Studio masih "Tidak ada data" sebelum Encoder (FFmpeg) dijalankan di PC Windows / VPS' }}
+                            {{ $encoderOnline ? '🟢 ENCODER MULTI-LIVE ONLINE — Sedang mendorong siaran ke target aktif (YouTube / Facebook)' : '🔴 ENCODER BELUM BERJALAN — Jalankan start-youtube-playout.bat di PC Windows / VPS untuk mulai Live' }}
                         </div>
                         <div class="pc-mono" style="font-size:11px;color:#475569;">
                             Heartbeat: {{ $lastHeartbeat ? \Carbon\Carbon::parse($lastHeartbeat)->setTimezone('Asia/Jayapura')->format('d M H:i:s') . ' WIT' : 'Belum terhubung' }}
                         </div>
                     </div>
 
-                    <form wire:submit.prevent="saveYoutubeEncoderSettings" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-                        <div class="pc-field" style="flex: 1 1 260px;">
-                            <label>URL Server Streaming YouTube (RTMP)</label>
-                            <input type="text" wire:model="youtubeRtmpUrl" class="pc-input pc-mono" placeholder="rtmp://a.rtmp.youtube.com/live2" required>
+                    <form wire:submit.prevent="saveYoutubeEncoderSettings" style="display:flex;flex-direction:column;gap:12px;">
+                        {{-- Row 1: YouTube Live RTMP --}}
+                        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:12px;border-radius:10px;background:#ffffff;border:1px solid #fecaca;">
+                            <div style="width:100%;font-size:11px;font-weight:900;color:#dc2626;text-transform:uppercase;letter-spacing:0.05em;">
+                                ▶ YouTube Live (RTMP)
+                            </div>
+                            <div class="pc-field" style="flex: 1 1 260px;">
+                                <label>URL Server Streaming YouTube</label>
+                                <input type="text" wire:model="youtubeRtmpUrl" class="pc-input pc-mono" placeholder="rtmp://a.rtmp.youtube.com/live2">
+                            </div>
+                            <div class="pc-field" style="flex: 1 1 240px;">
+                                <label>Stream Key YouTube</label>
+                                <input type="text" wire:model="youtubeStreamKey" class="pc-input pc-mono" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx">
+                            </div>
+                            <label class="pc-check">
+                                <input type="checkbox" wire:model="youtubePushEnabled">
+                                <span>Aktifkan YouTube Live</span>
+                            </label>
                         </div>
-                        <div class="pc-field" style="flex: 1 1 240px;">
-                            <label>Stream Key YouTube (dari YouTube Studio)</label>
-                            <input type="text" wire:model="youtubeStreamKey" class="pc-input pc-mono" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx">
+
+                        {{-- Row 2: Facebook Live RTMPS --}}
+                        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:12px;border-radius:10px;background:#ffffff;border:1px solid #bfdbfe;">
+                            <div style="width:100%;font-size:11px;font-weight:900;color:#1d4ed8;text-transform:uppercase;letter-spacing:0.05em;">
+                                📘 Facebook Live (RTMPS — Simulcast Bersamaan dengan YouTube)
+                            </div>
+                            <div class="pc-field" style="flex: 1 1 260px;">
+                                <label>URL Server Facebook Live (RTMPS)</label>
+                                <input type="text" wire:model="facebookRtmpUrl" class="pc-input pc-mono" placeholder="rtmps://live-api-s.facebook.com:443/rtmp/">
+                            </div>
+                            <div class="pc-field" style="flex: 1 1 240px;">
+                                <label>Stream Key Facebook (dari Facebook Live Producer)</label>
+                                <input type="text" wire:model="facebookStreamKey" class="pc-input pc-mono" placeholder="FB-xxxxxxxx-0-AbCdEf...">
+                            </div>
+                            <label class="pc-check">
+                                <input type="checkbox" wire:model="facebookPushEnabled">
+                                <span>Aktifkan Facebook Live</span>
+                            </label>
                         </div>
-                        <label class="pc-check">
-                            <input type="checkbox" wire:model="youtubePushEnabled">
-                            <span>Aktifkan Push YouTube</span>
-                        </label>
-                        <button type="submit" class="pc-btn-sm pc-btn-rose" style="height: 34px; padding: 0 16px;">
-                            💾 Simpan YouTube RTMP
-                        </button>
+
+                        <div style="display:flex;justify-content:flex-end;">
+                            <button type="submit" class="pc-btn-sm pc-btn-rose" style="height: 36px; padding: 0 20px; font-size: 13px;">
+                                💾 Simpan Output YouTube &amp; Facebook
+                            </button>
+                        </div>
                     </form>
 
                     <div style="margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: #0f172a; color: #e2e8f0; font-size: 12px; line-height: 1.5;">
-                        <strong style="color:#fde047;">Cara Menghubungkan ke YouTube Studio ("Tidak ada data" → LIVE):</strong><br>
-                        1. Simpan <strong>URL RTMP</strong> (<code>rtmp://a.rtmp.youtube.com/live2</code>) dan <strong>Stream Key</strong> di atas.<br>
-                        2. Jalankan <strong><code>start-youtube-playout.bat</code></strong> di PC Windows Anda (folder proyek <code>f:\TV Digital Detik Ambon</code>) atau <code>php playout-engine/youtube_playout.php</code> di VPS Ubuntu.<br>
-                        3. Encoder FFmpeg akan otomatis menarik playlist &amp; video/MP3 dari website ini sesuai jadwal WIT dan mendorongnya langsung ke YouTube Live 24 jam!
+                        <strong style="color:#fde047;">Simulcast 2 Platform Sekaligus (YouTube + Facebook):</strong><br>
+                        1. Salin <strong>Stream Key</strong> dari <strong>Facebook Live Producer</strong> (<code>https://www.facebook.com/live/producer</code> → pilih <em>Software Streaming</em>) dan tempel di kolom <strong>Stream Key Facebook</strong> di atas.<br>
+                        2. Centang <strong>Aktifkan Facebook Live</strong> lalu klik <strong>💾 Simpan Output YouTube &amp; Facebook</strong>.<br>
+                        3. Jika Encoder (<code>start-youtube-playout.bat</code>) sudah berjalan, dalam ±8 detik siaran langsung otomatis muncul di <strong>YouTube Studio</strong> &amp; <strong>Facebook Live</strong> secara bersamaan!
                     </div>
                 </div>
             </div>
