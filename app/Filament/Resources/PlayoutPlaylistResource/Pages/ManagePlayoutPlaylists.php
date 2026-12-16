@@ -57,9 +57,19 @@ class ManagePlayoutPlaylists extends Page
 
     public string $librarySearch = '';
 
+    public string $youtubeRtmpUrl = 'rtmp://a.rtmp.youtube.com/live2';
+
+    public string $youtubeStreamKey = '';
+
+    public bool $youtubePushEnabled = true;
+
     public function mount(): void
     {
         PlayoutItem::ensureVideoColumnsExist();
+
+        $this->youtubeRtmpUrl = (string) BroadcastSetting::getValue('youtube_rtmp_url', 'rtmp://a.rtmp.youtube.com/live2');
+        $this->youtubeStreamKey = (string) BroadcastSetting::getValue('youtube_stream_key', '');
+        $this->youtubePushEnabled = BroadcastSetting::getValue('youtube_push_enabled', '1') === '1';
 
         $active = app(BroadcastScheduleService::class)->getActivePlayoutPlaylist()
             ?? PlayoutPlaylist::query()->orderByDesc('broadcast_date')->orderByDesc('id')->first();
@@ -145,6 +155,22 @@ class ManagePlayoutPlaylists extends Page
 
         Notification::make()
             ->title("Playlist \"{$playlist->name}\" dibuat & diaktifkan!")
+            ->success()
+            ->send();
+    }
+
+    public function saveYoutubeEncoderSettings(): void
+    {
+        $rtmp = rtrim(trim($this->youtubeRtmpUrl), '/') ?: 'rtmp://a.rtmp.youtube.com/live2';
+        $key = trim($this->youtubeStreamKey);
+
+        BroadcastSetting::setValue('youtube_rtmp_url', $rtmp, 'streaming');
+        BroadcastSetting::setValue('youtube_stream_key', $key, 'streaming');
+        BroadcastSetting::setValue('youtube_push_enabled', $this->youtubePushEnabled ? '1' : '0', 'streaming');
+
+        Notification::make()
+            ->title('Pengaturan YouTube Live RTMP disimpan!')
+            ->body($key !== '' ? 'Jalankan start-youtube-playout.bat di PC Windows / VPS untuk mulai mengirim siaran ke YouTube Studio.' : 'Masukkan Stream Key YouTube Anda untuk mulai Live.')
             ->success()
             ->send();
     }
@@ -719,6 +745,16 @@ class ManagePlayoutPlaylists extends Page
 
         $totalDurationSeconds = (int) $items->sum('duration_seconds');
 
+        $lastHeartbeat = BroadcastSetting::getValue('vps_last_heartbeat');
+        $encoderOnline = false;
+        if ($lastHeartbeat) {
+            try {
+                $encoderOnline = Carbon::parse($lastHeartbeat)->diffInSeconds(Carbon::now('Asia/Jayapura')) <= 120;
+            } catch (\Throwable) {
+                $encoderOnline = false;
+            }
+        }
+
         return [
             'live' => $live,
             'playlists' => $playlists,
@@ -728,6 +764,8 @@ class ManagePlayoutPlaylists extends Page
             'uploadedFiles' => $this->getUploadedServerFiles(),
             'totalDurationSeconds' => $totalDurationSeconds,
             'currentPlayoutItem' => $live['current_playout_item'] ?? null,
+            'encoderOnline' => $encoderOnline,
+            'lastHeartbeat' => $lastHeartbeat,
         ];
     }
 }

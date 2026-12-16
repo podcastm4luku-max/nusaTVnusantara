@@ -112,6 +112,15 @@ class PlayoutApiController extends Controller
                 'latency_ms' => (int) BroadcastSetting::getValue('vps_srt_latency_ms', '250'),
                 'passphrase' => BroadcastSetting::getValue('vps_srt_passphrase', 'NusaTVAmbonSRT2026'),
             ],
+            'youtube' => [
+                'enabled' => BroadcastSetting::getValue('youtube_push_enabled', '1') === '1',
+                'rtmp_url' => BroadcastSetting::getValue('youtube_rtmp_url', 'rtmp://a.rtmp.youtube.com/live2'),
+                'stream_key' => BroadcastSetting::getValue('youtube_stream_key', ''),
+                'channel_id' => BroadcastSetting::getValue('youtube_channel_id', \App\Models\PlayoutItem::DEFAULT_YOUTUBE_CHANNEL_ID),
+            ],
+            'site_url' => rtrim((string) url('/'), '/'),
+            'current_playout_item' => $live['current_playout_item'] ?? null,
+            'next_playout_item' => $live['next_playout_item'] ?? null,
             'active_playlist_id' => $playlist?->id,
             'active_playlist_name' => $playlist?->name,
             'last_heartbeat' => BroadcastSetting::getValue('vps_last_heartbeat'),
@@ -150,7 +159,9 @@ class PlayoutApiController extends Controller
                 'status' => $item->status,
                 'vps_path' => $item->mediaAsset?->vps_path,
                 'video_file' => $item->video_file ?: $item->mediaAsset?->file_path,
-                'video_url' => $item->playable_video_url,
+                'video_url' => ($item->playable_video_url && str_starts_with($item->playable_video_url, '/'))
+                    ? rtrim((string) url('/'), '/') . $item->playable_video_url
+                    : $item->playable_video_url,
                 'video_type' => $item->playable_video_type,
                 'has_video' => $item->has_video,
                 'resolution' => $item->mediaAsset?->resolution ?? '1920x1080',

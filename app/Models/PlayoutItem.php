@@ -255,8 +255,8 @@ class PlayoutItem extends Model
             ];
         }
 
-        // 4. Standard YouTube video / live / shorts / embed / youtu.be URL (with or without https://)
-        if (preg_match('/(?:youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $raw, $m)) {
+        // 4. Standard YouTube video / live / shorts / embed / studio / youtu.be URL (with or without https://)
+        if (preg_match('/(?:(?:studio\.)?youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/|live\/|video\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $raw, $m)) {
             return [
                 'url' => 'https://www.youtube.com/watch?v=' . $m[1],
                 'is_stream_key' => false,
@@ -322,7 +322,7 @@ class PlayoutItem extends Model
                 return $url;
             }
 
-            if (preg_match('/(?:youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $url, $m)) {
+            if (preg_match('/(?:(?:studio\.)?youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/|live\/|video\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $url, $m)) {
                 return 'https://www.youtube.com/embed/' . $m[1] . '?autoplay=1&mute=1&rel=0&modestbranding=1&enablejsapi=1';
             }
 

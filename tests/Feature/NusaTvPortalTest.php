@@ -503,9 +503,20 @@ class NusaTvPortalTest extends TestCase
         $fromId = \App\Models\PlayoutItem::normalizeExternalMediaInput('dQw4w9WgXcQ');
         $this->assertSame('https://www.youtube.com/watch?v=dQw4w9WgXcQ', $fromId['url']);
 
-        // 4. PlayoutItem resolves stream key / live_stream embed as type 'youtube'
+        // 4. YouTube Studio Livestreaming URL
+        $fromStudio = \App\Models\PlayoutItem::normalizeExternalMediaInput('https://studio.youtube.com/video/zmaFyQtlYq0/livestreaming');
+        $this->assertSame('https://www.youtube.com/watch?v=zmaFyQtlYq0', $fromStudio['url']);
+
+        // 5. PlayoutItem resolves stream key / live_stream embed as type 'youtube'
         $item = new \App\Models\PlayoutItem(['video_url' => $fromKey['url']]);
         $this->assertSame('youtube', $item->playable_video_type);
         $this->assertTrue($item->has_video);
+
+        // 6. Playout API /status exposes YouTube RTMP encoder config
+        $headers = ['X-Playout-Token' => env('PLAYOUT_API_TOKEN', 'nusatv-ambon-playout-2026')];
+        $this->getJson('/api/playout/status', $headers)
+            ->assertOk()
+            ->assertJsonPath('youtube.rtmp_url', 'rtmp://a.rtmp.youtube.com/live2')
+            ->assertJsonPath('youtube.stream_key', 'rbvv-cqxr-v02v-sc5f-azwr');
     }
 }

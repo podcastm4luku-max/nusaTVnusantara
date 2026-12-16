@@ -933,6 +933,11 @@
                             class="pc-dock-tab" :class="activeTab === 'files' ? 'pc-dock-tab-active' : ''">
                             📁 File di Server &amp; Media Library ({{ count($uploadedFiles) + $mediaAssets->count() }})
                         </button>
+                        <button type="button" @click="activeTab = 'youtube'"
+                            class="pc-dock-tab" :class="activeTab === 'youtube' ? 'pc-dock-tab-active' : ''"
+                            style="{{ $encoderOnline ? 'border-color:#16a34a;color:#15803d;' : 'border-color:#dc2626;color:#b91c1c;' }}">
+                            🔴 Output YouTube Live ({{ $encoderOnline ? 'ONLINE' : 'RTMP' }})
+                        </button>
                     </div>
                 </div>
 
@@ -1100,6 +1105,43 @@
                                 @endif
                             </tbody>
                         </table>
+                    </div>
+                </div>
+
+                {{-- TAB 4: Output YouTube Live RTMP Encoder --}}
+                <div x-show="activeTab === 'youtube'" x-cloak style="padding: 16px;">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;padding:10px 14px;border-radius:8px;background:{{ $encoderOnline ? '#dcfce7' : '#fef2f2' }};border:1px solid {{ $encoderOnline ? '#4ade80' : '#fca5a5' }};">
+                        <div style="font-size:12px;font-weight:800;color:{{ $encoderOnline ? '#166534' : '#991b1b' }};">
+                            {{ $encoderOnline ? '🟢 ENCODER YOUTUBE LIVE ONLINE — Sedang mengirim siaran ke YouTube Studio' : '🔴 ENCODER BELUM BERJALAN — YouTube Studio masih "Tidak ada data" sebelum Encoder (FFmpeg) dijalankan di PC Windows / VPS' }}
+                        </div>
+                        <div class="pc-mono" style="font-size:11px;color:#475569;">
+                            Heartbeat: {{ $lastHeartbeat ? \Carbon\Carbon::parse($lastHeartbeat)->setTimezone('Asia/Jayapura')->format('d M H:i:s') . ' WIT' : 'Belum terhubung' }}
+                        </div>
+                    </div>
+
+                    <form wire:submit.prevent="saveYoutubeEncoderSettings" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+                        <div class="pc-field" style="flex: 1 1 260px;">
+                            <label>URL Server Streaming YouTube (RTMP)</label>
+                            <input type="text" wire:model="youtubeRtmpUrl" class="pc-input pc-mono" placeholder="rtmp://a.rtmp.youtube.com/live2" required>
+                        </div>
+                        <div class="pc-field" style="flex: 1 1 240px;">
+                            <label>Stream Key YouTube (dari YouTube Studio)</label>
+                            <input type="text" wire:model="youtubeStreamKey" class="pc-input pc-mono" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx">
+                        </div>
+                        <label class="pc-check">
+                            <input type="checkbox" wire:model="youtubePushEnabled">
+                            <span>Aktifkan Push YouTube</span>
+                        </label>
+                        <button type="submit" class="pc-btn-sm pc-btn-rose" style="height: 34px; padding: 0 16px;">
+                            💾 Simpan YouTube RTMP
+                        </button>
+                    </form>
+
+                    <div style="margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: #0f172a; color: #e2e8f0; font-size: 12px; line-height: 1.5;">
+                        <strong style="color:#fde047;">Cara Menghubungkan ke YouTube Studio ("Tidak ada data" → LIVE):</strong><br>
+                        1. Simpan <strong>URL RTMP</strong> (<code>rtmp://a.rtmp.youtube.com/live2</code>) dan <strong>Stream Key</strong> di atas.<br>
+                        2. Jalankan <strong><code>start-youtube-playout.bat</code></strong> di PC Windows Anda (folder proyek <code>f:\TV Digital Detik Ambon</code>) atau <code>php playout-engine/youtube_playout.php</code> di VPS Ubuntu.<br>
+                        3. Encoder FFmpeg akan otomatis menarik playlist &amp; video/MP3 dari website ini sesuai jadwal WIT dan mendorongnya langsung ke YouTube Live 24 jam!
                     </div>
                 </div>
             </div>
