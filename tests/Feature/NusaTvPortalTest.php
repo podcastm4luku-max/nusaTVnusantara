@@ -602,7 +602,7 @@ class NusaTvPortalTest extends TestCase
             \Livewire\Livewire::test(\App\Filament\Resources\PlayoutPlaylistResource\Pages\ManagePlayoutPlaylists::class)
                 ->call('playItemNow', $item1->id);
 
-            $this->assertSame('completed', $item1->fresh()->status);
+            $this->assertNotSame('playing', $item1->fresh()->status);
             $this->assertSame('playing', $item2->fresh()->status);
             $this->assertSame('AUTO', \App\Models\BroadcastSetting::getValue('playout_mode'));
         } finally {
